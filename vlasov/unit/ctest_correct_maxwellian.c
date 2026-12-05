@@ -1,4 +1,5 @@
 #include <acutest.h>
+#include <string.h>
 
 #include <gkyl_array.h>
 #include <gkyl_array_ops.h>
@@ -254,8 +255,22 @@ test_1x1v(int poly_order, bool use_gpu)
     m2_n_corr_only, 1.0, moms, (vdim + 1) * confBasis.num_basis, &confLocal
   );
 
+  // A correction updater sharing the projection updater (built from the same inputs)
+  // gives the same distribution, bit for bit.
+  struct gkyl_array *distf_sh = mkarr(basis.num_basis, local_ext.volume);
+  struct gkyl_array *moms_sh = mkarr(moms->ncomp, moms->size);
+  gkyl_array_copy(distf_sh, distf);
+  gkyl_array_copy(moms_sh, moms);
+  inp.proj_lte = proj_lte;
+  gkyl_vlasov_lte_correct *corr_sh = gkyl_vlasov_lte_correct_inew(&inp);
+  gkyl_vlasov_lte_correct_all_moments(corr_sh, distf_sh, moms_sh, &local, &confLocal);
+  gkyl_vlasov_lte_correct_release(corr_sh);
+
   struct gkyl_vlasov_lte_correct_status stat_corr =
     gkyl_vlasov_lte_correct_all_moments(corr_lte, distf, moms, &local, &confLocal);
+  TEST_CHECK(0 == memcmp(distf->data, distf_sh->data, distf->esznc * distf->size));
+  gkyl_array_release(distf_sh);
+  gkyl_array_release(moms_sh);
 
   // Moments computed from all-moment-corrected LTE distribution function
   gkyl_vlasov_lte_moments_advance(lte_moms, &local, &confLocal, distf, moms);

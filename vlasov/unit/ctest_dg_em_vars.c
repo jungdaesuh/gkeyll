@@ -661,7 +661,7 @@ test(
   gkyl_wv_eqn_release(maxwell);
   gkyl_wave_geom_release(geom);
 
-  struct timespec tm = gkyl_wall_clock();
+  struct timespec tm = gkyl_wall_clock_sync();
 
   // Updaters to compute bvar and ExB with minimum number of loops and grouped operations
   // Note order of operations is designed to minimize aliasing errors
@@ -682,7 +682,7 @@ test(
     gkyl_dg_calc_em_vars_advance(calc_ExB, field, cell_avg_magB2, ExB, bvar_surf);
   }
 
-  double em_tm = gkyl_time_diff_now_sec(tm);
+  double em_tm = gkyl_time_diff_now_sec_sync(tm);
 
   // printf("\nEM variable computation on (%d)^%d took %g sec\n", cells[0], ndim, em_tm);
 
@@ -706,7 +706,7 @@ test(
   alt_bibj = mkarr(9 * basis.num_basis, local_ext.volume);
   alt_ExB = mkarr(3 * basis.num_basis, local_ext.volume);
 
-  struct timespec tm2 = gkyl_wall_clock();
+  struct timespec tm2 = gkyl_wall_clock_sync();
   if (use_gpu) {
     alt_bibj_cu = gkyl_array_cu_dev_new(GKYL_DOUBLE, 9 * basis.num_basis, local_ext.volume);
     alt_ExB_cu = gkyl_array_cu_dev_new(GKYL_DOUBLE, 3 * basis.num_basis, local_ext.volume);
@@ -787,7 +787,7 @@ test(
     }
   }
 
-  double em_2_tm = gkyl_time_diff_now_sec(tm2);
+  double em_2_tm = gkyl_time_diff_now_sec_sync(tm2);
 
   // printf("dg_bin_op EM variable computation on (%d)^%d took %g sec\n", cells[0], ndim, em_2_tm);
 

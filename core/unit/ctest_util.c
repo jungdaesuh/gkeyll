@@ -107,6 +107,30 @@ test_int_div_up()
 }
 
 void
+test_int_div_up_large()
+{
+  // Dividends above INT_MAX, such as size*ncomp of a 2x3v p2 distribution function on
+  // 34 x 138 x 18^3 cells with ghosts: the quotient is exact while it fits in an int.
+  long nelem = 34L * 138 * 4096 * 112;
+  TEST_CHECK(gkyl_int_div_up(nelem, 256) == 8408064);
+  TEST_MSG("gkyl_int_div_up(%ld, 256) = %d", nelem, gkyl_int_div_up(nelem, 256));
+  TEST_CHECK(gkyl_int_div_up(nelem + 1, 256) == 8408065);
+  TEST_CHECK(gkyl_int_div_up(256L * INT_MAX, 256) == INT_MAX);
+#ifdef __linux__
+  // A quotient above INT_MAX exits with an error instead of wrapping.
+  pid_t pid = fork();
+  if (pid == 0) {
+    gkyl_int_div_up(256L * INT_MAX + 1, 256);
+    _exit(0);
+  }
+  int status = 0;
+  TEST_CHECK(pid > 0 && waitpid(pid, &status, 0) == pid);
+  TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == EXIT_FAILURE);
+  TEST_MSG("child exit status %d", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+#endif
+}
+
+void
 test_minmod_util()
 {
   // all same sign positive -> min
@@ -215,6 +239,36 @@ test_constants()
   // pi and e values
   TEST_CHECK(gkyl_compare_double(GKYL_PI, M_PI, 1e-14));
   TEST_CHECK(gkyl_compare_double(GKYL_E, M_E, 1e-14));
+}
+
+void
+test_wall_clock()
+{
+  struct timespec t0 = gkyl_wall_clock();
+  double dt0 = gkyl_time_diff_now_sec(t0);
+  TEST_CHECK(dt0 >= 0.0);
+
+  struct timespec ts0 = gkyl_wall_clock_sync();
+  double dts0 = gkyl_time_diff_now_sec_sync(ts0);
+  TEST_CHECK(dts0 >= 0.0);
+
+#ifdef __linux__
+  // Exercise GKYL_SYNC_TIMERS=0 and GKYL_SYNC_TIMERS=1 in fresh processes
+  // so each exercises the first-call env initialization path cleanly.
+  const char *env_vals[2] = {"0", "1"};
+  for (int i = 0; i < 2; ++i) {
+    pid_t pid = fork();
+    if (pid == 0) {
+      setenv("GKYL_SYNC_TIMERS", env_vals[i], 1);
+      struct timespec a = gkyl_wall_clock();
+      double d = gkyl_time_diff_now_sec(a);
+      _exit(d >= 0.0 ? 0 : 1);
+    }
+    int status = 0;
+    TEST_CHECK(pid > 0 && waitpid(pid, &status, 0) == pid);
+    TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  }
+#endif
 }
 
 void
@@ -457,6 +511,7 @@ TEST_LIST = {
   {"copy_long_arr", test_copy_long_arr},
   {"copy_double_arr", test_copy_double_arr},
   {"int_div_up", test_int_div_up},
+  {"int_div_up_large", test_int_div_up_large},
   {"minmod_util", test_minmod_util},
   {"sgn_macro", test_sgn_macro},
   {"minmax_macros", test_minmax_macros},
@@ -464,5 +519,6 @@ TEST_LIST = {
   {"tm_trigger_anchor", test_tm_trigger_anchor},
   {"search_str_int_pair", test_search_str_int_pair},
   {"constants", test_constants},
+  {"wall_clock", test_wall_clock},
   {NULL, NULL}
 };

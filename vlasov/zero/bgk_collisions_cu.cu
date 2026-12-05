@@ -79,25 +79,25 @@ gkyl_bgk_collisions_advance_cu_kernel(
 
     const double *nu_d = (const double *)gkyl_array_cfetch(nu, cstart);
 
-    // Add contribution to CFL frequency.
-    if (implicit_step) {
-      // Add nu*f_M.
-      array_acc1(pnum_basis, out_d, 1.0 / (1.0 + nu_d[0] * cellav_fac * dt), nufM_d);
+    // Compute nu*f BEFORE mutating out so out == fin and out == nufM are alias-safe.
+    double incr[216];
+    mul_op(nu_d, fin_d, incr);
 
-      // Calculate and add -nu*f.
-      double incr[216]; // mul_op assigns, but need increment, so use a buffer.
-      mul_op(nu_d, fin_d, incr);
-      array_acc1(pnum_basis, out_d, -1.0 / (1.0 + nu_d[0] * cellav_fac * dt), incr);
+    if (implicit_step) {
+      double fac = 1.0 / (1.0 + nu_d[0] * cellav_fac * dt);
+      for (int k = 0; k < pnum_basis; ++k) {
+        double m_k = nufM_d[k];
+        out_d[k] += fac * m_k;
+        out_d[k] += (-fac) * incr[k];
+      }
 
       // No CFL contribution in the implicit case
     } else {
-      // Add nu*f_M.
-      array_acc1(pnum_basis, out_d, 1., nufM_d);
-
-      // Calculate -nu*f.
-      double incr[216]; // mul_op assigns, but need increment, so use a buffer.
-      mul_op(nu_d, fin_d, incr);
-      array_acc1(pnum_basis, out_d, -1., incr);
+      for (int k = 0; k < pnum_basis; ++k) {
+        double m_k = nufM_d[k];
+        out_d[k] += m_k;
+        out_d[k] -= incr[k];
+      }
 
       // Add contribution to CFL frequency.
       double *cflfreq_d = (double *)gkyl_array_fetch(cflfreq, pstart);

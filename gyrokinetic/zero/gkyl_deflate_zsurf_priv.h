@@ -33,11 +33,21 @@ struct gkyl_deflate_zsurf {
   int num_basis; // Number of basis functions in full basis
   int num_deflated_basis; // Number of basis functions in deflated basis
   int cdim; // Dimension of un-deflated grid
+  enum gkyl_basis_type b_type; // Basis type
+  int poly_order; // Polynomial order
+  int edge; // Edge index (0 = lower, 1 = upper)
   deflate_zsurf_kernel kernel;
   uint32_t flags;
   struct gkyl_deflate_zsurf *on_dev; // pointer to itself or device data
   bool use_gpu;
 };
+
+static inline bool
+deflate_zsurf_is_direct_p1(enum gkyl_basis_type b_type, int cdim, int edge, int poly_order)
+{
+  return b_type == GKYL_BASIS_MODAL_SERENDIPITY && poly_order == 1 && (cdim == 2 || cdim == 3) &&
+         (edge == 0 || edge == 1);
+}
 
 GKYL_CU_D static deflate_zsurf_kernel
 deflate_zsurf_choose_kernel(enum gkyl_basis_type basis_type, int dim, int edge, int poly_order)

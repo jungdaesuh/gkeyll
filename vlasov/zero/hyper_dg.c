@@ -239,6 +239,7 @@ gkyl_hyper_dg_new(
 
   up->on_dev = up; // on host, on_dev points to itself
   up->use_gpu = use_gpu;
+  up->advance_fast_cu = NULL;
 
   return up;
 }

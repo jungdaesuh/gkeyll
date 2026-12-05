@@ -79,6 +79,8 @@ struct gkyl_ambi_bolt_potential_kernels {
 // Primary struct in this updater.
 struct gkyl_ambi_bolt_potential {
   int cdim;
+  enum gkyl_basis_type basis_type;
+  int poly_order;
   double num_basis;
   bool use_gpu;
   double dz;
@@ -87,6 +89,7 @@ struct gkyl_ambi_bolt_potential {
   double temp_e; // Electron temperature.
   struct gkyl_ambi_bolt_potential_kernels *kernels; // sheath_calc and phi_calc kernels.
   struct gkyl_ambi_bolt_potential_kernels *kernels_cu; // device copy.
+  bool use_direct_cu; // true when the self-contained direct GPU kernels are selected
 };
 
 // "Choose Kernel" based on cdim, vdim and polyorder

@@ -55,8 +55,8 @@ gkyl_dg_updater_diffusion_gyrokinetic_new(
   for (int d = 0; d < cdim; ++d) {
     if (is_dir_diffusive[d]) {
       up_dirs[linc] = d;
+      linc += 1;
     }
-    linc += 1;
 
     zero_flux_flags[d] = is_zero_flux_bc[d] ? 1 : 0;
     zero_flux_flags[d + pdim] = is_zero_flux_bc[d + pdim] ? 1 : 0;

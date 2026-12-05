@@ -96,7 +96,7 @@ Library Includes and Locations
 --nccl-inc                 Location of NCCL headers.
 --nccl-lib                 Location to NCCL library.
 
---cudss-inc                Location of cuDSS headers.
+--cudss-inc                Location of cuDSS headers (cuDSS 0.6.0 or later).
 --cudss-lib                Location to cuDSS library.
 
 --lua-inc                  Location of Lua headers.

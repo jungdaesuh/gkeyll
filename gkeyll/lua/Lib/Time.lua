@@ -14,11 +14,12 @@ typedef struct {
 } time_timespec;
 
 /**
- * Gets wall-clock time in secs/nanoseconds.
+ * Gets wall-clock time in secs/nanoseconds (synchronizing the GPU when CUDA is enabled).
  * 
  * @return Time object.
  */
 time_timespec gkyl_wall_clock(void);
+time_timespec gkyl_wall_clock_sync(void);
 
 /**
  * Compute in secs time stored in timespec object.
@@ -51,7 +52,7 @@ if ffi.os == 'Windows' then
 	local inv_qpf = 1 / tonumber(t[0]) --precision loss in e-10
 
 	function M.clock()
-           local tm = C.gkyl_wall_clock()
+           local tm = C.gkyl_wall_clock_sync()
            return C.gkyl_time_sec(tm)
 	end
 
@@ -103,7 +104,7 @@ elseif ffi.os == 'Linux' or ffi.os == 'OSX' then
 		end
 
 		function M.clock()
-                   local tm = C.gkyl_wall_clock()
+                   local tm = C.gkyl_wall_clock_sync()
                    return C.gkyl_time_sec(tm)
 		end
 
@@ -138,7 +139,7 @@ elseif ffi.os == 'Linux' or ffi.os == 'OSX' then
 		assert(C.time_mach_timebase_info(timebase) == 0)
 		local scale = tonumber(timebase.numer) / tonumber(timebase.denom) / 1e9
 		function M.clock()
-                   local tm = C.gkyl_wall_clock()
+                   local tm = C.gkyl_wall_clock_sync()
                    return C.gkyl_time_sec(tm)
 		end
 

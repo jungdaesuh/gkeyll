@@ -31,10 +31,11 @@ HAVE_APP_FLAGS = -DGKYL_HAVE_PKPM -DGKYL_HAVE_GYROKINETIC -DGKYL_HAVE_VLASOV -DG
 # (fast math). A strict build (USE_STRICT_FP=1 in config.mak, set by
 # ./configure --strict-fp=yes) keeps IEEE evaluation order and disables FMA
 # contraction, so that results are reproducible across compilers and between
-# CPU and GPU builds.
+# CPU and GPU builds. GKYL_FP_CONTRACT_OFF tells code that writes its roundings out (for
+# example gyrokinetic/zero/gk_ssp_rk3_stage*.c*) that no product is fused into a sum.
 ifeq (${USE_STRICT_FP}, 1)
-	FP_FLAGS = -std=gnu11 -ffp-contract=off
-	NVCC_FP_FLAGS = --fmad=false -ffp-contract=off
+	FP_FLAGS = -std=gnu11 -ffp-contract=off -DGKYL_FP_CONTRACT_OFF
+	NVCC_FP_FLAGS = --fmad=false -ffp-contract=off -DGKYL_FP_CONTRACT_OFF
 else
 	FP_FLAGS = -ffast-math
 	NVCC_FP_FLAGS = --use_fast_math -ffast-math
@@ -299,11 +300,17 @@ ${BUILD_DIR}/pkpm/creg/%: pkpm/creg/%.c ${BUILD_DIR}/pkpm/libg0pkpm.so
 ${BUILD_DIR}/core/unit/%: core/unit/%.c ${BUILD_DIR}/core/libg0core.so
 	cd core && $(MAKE) -f Makefile-core ../$@
 
+# Unit tests that share the child-process exit harness (also declared in core/Makefile-core).
+${BUILD_DIR}/core/unit/ctest_gpu_arch ${BUILD_DIR}/core/unit/ctest_dg_bin_ops: core/unit/gkyl_unit_exit_child_priv.h
+
 ${BUILD_DIR}/moments/unit/%: moments/unit/%.c ${BUILD_DIR}/moments/libg0moments.so
 	cd moments && $(MAKE) -f Makefile-moments ../$@
 
 ${BUILD_DIR}/vlasov/unit/%: vlasov/unit/%.c ${BUILD_DIR}/vlasov/libg0vlasov.so
 	cd vlasov && $(MAKE) -f Makefile-vlasov ../$@
+
+# Unit tests that share the neutral-wall app fixture (also declared in gyrokinetic/Makefile-gyrokinetic).
+${BUILD_DIR}/gyrokinetic/unit/ctest_gk_neut_species_bflux ${BUILD_DIR}/gyrokinetic/unit/ctest_gk_neut_species_recycle: gyrokinetic/unit/gkyl_gk_neut_wall_test_priv.h
 
 ${BUILD_DIR}/gyrokinetic/unit/%: gyrokinetic/unit/%.c ${BUILD_DIR}/gyrokinetic/libg0gyrokinetic.so
 	cd gyrokinetic && $(MAKE) -f Makefile-gyrokinetic ../$@

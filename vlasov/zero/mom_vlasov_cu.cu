@@ -200,7 +200,7 @@ gkyl_mom_vlasov_cu_dev_inew(const struct gkyl_mom_vlasov_inp *inp)
 {
   assert(inp->conf_basis->poly_order == inp->phase_basis->poly_order);
 
-  struct mom_type_vlasov *mom_vlasov = (struct mom_type_vlasov *)gkyl_malloc(sizeof(*mom_vlasov));
+  struct mom_type_vlasov *mom_vlasov = (struct mom_type_vlasov *)gkyl_calloc(1, sizeof(*mom_vlasov));
   int cdim = inp->conf_basis->ndim, pdim = inp->phase_basis->ndim, vdim = pdim - cdim;
   int poly_order = inp->conf_basis->poly_order;
 
@@ -209,6 +209,11 @@ gkyl_mom_vlasov_cu_dev_inew(const struct gkyl_mom_vlasov_inp *inp)
   mom_vlasov->momt.poly_order = poly_order;
   mom_vlasov->momt.num_config = inp->conf_basis->num_basis;
   mom_vlasov->momt.num_phase = inp->phase_basis->num_basis;
+  mom_vlasov->mom_id = inp->mom_type;
+  mom_vlasov->phase_ktype = gkyl_basis_phase_kernel_type(inp->conf_basis, inp->phase_basis);
+  mom_vlasov->model_id = inp->model_id;
+  mom_vlasov->hamil_id = inp->hamil_id;
+  mom_vlasov->is_integrated = false;
 
   // Determine Hamiltonian dimensionality and index offset for indexing Hamiltonian
   // from an input phase space index.
@@ -339,7 +344,7 @@ gkyl_int_mom_vlasov_cu_dev_inew(const struct gkyl_mom_vlasov_inp *inp)
 {
   assert(inp->conf_basis->poly_order == inp->phase_basis->poly_order);
 
-  struct mom_type_vlasov *mom_vlasov = (struct mom_type_vlasov *)gkyl_malloc(sizeof(*mom_vlasov));
+  struct mom_type_vlasov *mom_vlasov = (struct mom_type_vlasov *)gkyl_calloc(1, sizeof(*mom_vlasov));
   int cdim = inp->conf_basis->ndim, pdim = inp->phase_basis->ndim, vdim = pdim - cdim;
   int poly_order = inp->conf_basis->poly_order;
 
@@ -348,6 +353,11 @@ gkyl_int_mom_vlasov_cu_dev_inew(const struct gkyl_mom_vlasov_inp *inp)
   mom_vlasov->momt.poly_order = poly_order;
   mom_vlasov->momt.num_config = inp->conf_basis->num_basis;
   mom_vlasov->momt.num_phase = inp->phase_basis->num_basis;
+  mom_vlasov->mom_id = inp->mom_type;
+  mom_vlasov->phase_ktype = gkyl_basis_phase_kernel_type(inp->conf_basis, inp->phase_basis);
+  mom_vlasov->model_id = inp->model_id;
+  mom_vlasov->hamil_id = inp->hamil_id;
+  mom_vlasov->is_integrated = true;
   // Determine Hamiltonian dimensionality and index offset for indexing Hamiltonian
   // from an input phase space index.
   if (inp->hamil_id == GKYL_HAMIL_PHASE) {

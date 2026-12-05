@@ -1,7 +1,10 @@
 // A test of calculation of moments of a distribution function.
 //
 #include <acutest.h>
+#include <float.h>
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
 
 #include <gkyl_array_rio.h>
 #include <gkyl_array_ops.h>
@@ -10,7 +13,9 @@
 #include <gkyl_mom_calc.h>
 #include <gkyl_mom_vlasov.h>
 #include <gkyl_prim_lbo_calc.h>
+#include <gkyl_prim_lbo_calc_priv.h>
 #include <gkyl_prim_lbo_cross_calc.h>
+#include <gkyl_prim_lbo_cross_calc_priv.h>
 #include <gkyl_prim_lbo_type.h>
 #include <gkyl_proj_on_basis.h>
 #include <gkyl_range.h>
@@ -732,12 +737,293 @@ test_prim_vlasov_1x2v_p2_dev()
 }
 #endif
 
+#ifdef GKYL_HAVE_CUDA
+// Synthetic configuration-space fields of a species: density, flow, thermal speed squared, collision
+// frequency and boundary corrections, varying along every configuration direction with a phase.
+struct prim_rows_species {
+  int cdim, udim;
+  double n0, u0[3], vt20, nu0, phase;
+};
+
+static double
+prim_rows_wave(const struct prim_rows_species *sp, const double *xn, int k)
+{
+  double w = 0.0;
+  for (int d = 0; d < sp->cdim; ++d) {
+    w += cos(2.0 * M_PI * (d + 1) * xn[d] + sp->phase + 0.7 * k);
+  }
+  return w / sp->cdim;
+}
+
+// Moments M0, M1 (udim components), M2 of the species.
+static void
+prim_rows_moms(double t, const double *xn, double *fout, void *ctx)
+{
+  const struct prim_rows_species *sp = ctx;
+  double n = sp->n0 * (1.0 + 0.2 * prim_rows_wave(sp, xn, 0));
+  double vt2 = sp->vt20 * (1.0 + 0.1 * prim_rows_wave(sp, xn, 1));
+  double u2 = 0.0;
+  fout[0] = n;
+  for (int d = 0; d < sp->udim; ++d) {
+    double u = sp->u0[d] * (1.0 + 0.3 * prim_rows_wave(sp, xn, 2 + d));
+    fout[1 + d] = n * u;
+    u2 += u * u;
+  }
+  fout[1 + sp->udim] = n * (u2 + sp->udim * vt2);
+}
+
+// Flow (udim components) and thermal speed squared of the species.
+static void
+prim_rows_prim(double t, const double *xn, double *fout, void *ctx)
+{
+  const struct prim_rows_species *sp = ctx;
+  for (int d = 0; d < sp->udim; ++d) {
+    fout[d] = sp->u0[d] * (1.0 + 0.3 * prim_rows_wave(sp, xn, 2 + d));
+  }
+  fout[sp->udim] = sp->vt20 * (1.0 + 0.1 * prim_rows_wave(sp, xn, 1));
+}
+
+// Momentum (udim components) and energy boundary corrections of the species.
+static void
+prim_rows_bcorr(double t, const double *xn, double *fout, void *ctx)
+{
+  const struct prim_rows_species *sp = ctx;
+  for (int d = 0; d <= sp->udim; ++d) {
+    fout[d] = 0.01 * sp->n0 * prim_rows_wave(sp, xn, 5 + d);
+  }
+}
+
+// Collision frequency (or Greene factor) of the species.
+static void
+prim_rows_nu(double t, const double *xn, double *fout, void *ctx)
+{
+  const struct prim_rows_species *sp = ctx;
+  fout[0] = sp->nu0 * (1.0 + 0.25 * prim_rows_wave(sp, xn, 9));
+}
+
+static struct gkyl_array *
+prim_rows_project(
+  const struct gkyl_rect_grid *grid, const struct gkyl_basis *basis, const struct gkyl_range *rng,
+  int ncomp, evalf_t eval, void *ctx
+)
+{
+  struct gkyl_array *arr = mkarr(ncomp * basis->num_basis, rng->volume);
+  gkyl_proj_on_basis *proj =
+    gkyl_proj_on_basis_new(grid, basis, basis->poly_order + 1, ncomp, eval, ctx);
+  gkyl_proj_on_basis_advance(proj, 0.0, rng, arr);
+  gkyl_proj_on_basis_release(proj);
+  return arr;
+}
+
+static struct gkyl_array *
+prim_rows_to_dev(const struct gkyl_array *host)
+{
+  return gkyl_array_copy(mkarr_cu(host->ncomp, host->size), host);
+}
+
+static struct gkyl_array *
+prim_rows_to_host(const struct gkyl_array *dev)
+{
+  return gkyl_array_copy(mkarr(dev->ncomp, dev->size), dev);
+}
+
+// Value of prim_rows_rel_l2 for results that cannot be compared (a nonfinite value or difference):
+// finite, and above every tolerance. The default build compiles this file with fast math
+// (-ffinite-math-only), under which the compiler may fold isfinite() to true and a comparison with
+// INFINITY to false, so neither can carry this result.
+static const double prim_rows_not_comparable = DBL_MAX;
+
+// True if x is finite, read from the exponent field of its bit pattern (all ones for infinities and
+// NaNs), which fast math cannot fold away.
+static bool
+prim_rows_is_finite(double x)
+{
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return ((bits >> 52) & 0x7ff) != 0x7ff;
+}
+
+// Value of the outputs before the updaters run: cells outside the advanced range must keep it.
+static const double prim_rows_sentinel = -7.5;
+
+// ||gpu - host||_2 / ||host||_2 over the cells of rng (norms accumulated with dynamic scaling), or
+// prim_rows_not_comparable if a value or difference is not finite. Clears *ghosts_kept unless every
+// value of both arrays outside rng still holds the sentinel.
+static double
+prim_rows_rel_l2(
+  const struct gkyl_range *rng, const struct gkyl_range *local_ext, const struct gkyl_array *host,
+  const struct gkyl_array *gpu, bool *ghosts_kept
+)
+{
+  double scale_d = 0.0, sum_d = 1.0, scale_h = 0.0, sum_h = 1.0;
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, local_ext);
+  while (gkyl_range_iter_next(&iter)) {
+    long lidx = gkyl_range_idx(local_ext, iter.idx);
+    const double *h = gkyl_array_cfetch(host, lidx), *g = gkyl_array_cfetch(gpu, lidx);
+    bool interior = gkyl_range_contains_idx(rng, iter.idx);
+    for (int k = 0; k < host->ncomp; ++k) {
+      if (!interior) {
+        if (h[k] != prim_rows_sentinel || g[k] != prim_rows_sentinel) {
+          *ghosts_kept = false;
+        }
+        continue;
+      }
+      double diff = g[k] - h[k];
+      if (!prim_rows_is_finite(h[k]) || !prim_rows_is_finite(g[k]) || !prim_rows_is_finite(diff)) {
+        return prim_rows_not_comparable;
+      }
+      double vals[2] = {fabs(diff), fabs(h[k])};
+      double *scale[2] = {&scale_d, &scale_h}, *sum[2] = {&sum_d, &sum_h};
+      for (int j = 0; j < 2; ++j) {
+        if (vals[j] > *scale[j]) {
+          *sum[j] = 1.0 + *sum[j] * (*scale[j] / vals[j]) * (*scale[j] / vals[j]);
+          *scale[j] = vals[j];
+        } else if (vals[j] > 0.0) {
+          *sum[j] += (vals[j] / *scale[j]) * (vals[j] / *scale[j]);
+        }
+      }
+    }
+  }
+  double norm_d = scale_d * sqrt(sum_d), norm_h = scale_h * sqrt(sum_h);
+  return norm_h > 0.0 ? norm_d / norm_h : (norm_d == 0.0 ? 0.0 : prim_rows_not_comparable);
+}
+
+// One GPU self- and one cross-primitive-moment updater reused on configuration ranges of growing
+// then shrinking volume: a 64 x 64 sub-range, the 72 x 72 local range and another 64 x 64
+// sub-range, each advance against host updaters created for its range (cells outside it keep the
+// sentinel). 2x2v ser p2 (N = 24): the Vlasov types run the generic advances (set kernel, batched
+// gkyl_nmat_linsolve_lu_pa on As, xs and the LU memory, copy), whose buffers must follow the range:
+// the second advance needs more systems than the first, the third fewer (a batch sized for the
+// larger range would solve stale systems).
+static void
+prim_regrow_check(void)
+{
+  const int cdim = 2, vdim = 2, pdim = 4, udim = 2, cells[2] = {72, 72};
+  double lower[4], upper[4];
+  int pcells[4], ghost[2] = {1, 1};
+  for (int d = 0; d < pdim; ++d) {
+    lower[d] = d < cdim ? 0.0 : -3.0;
+    upper[d] = d < cdim ? 1.0 : 3.0;
+    pcells[d] = d < cdim ? cells[d] : 2;
+  }
+  struct gkyl_rect_grid conf_grid, grid;
+  gkyl_rect_grid_init(&conf_grid, cdim, lower, upper, cells);
+  gkyl_rect_grid_init(&grid, pdim, lower, upper, pcells);
+  struct gkyl_basis cbasis, pbasis;
+  gkyl_cart_modal_serendip(&cbasis, cdim, 2);
+  gkyl_cart_modal_serendip(&pbasis, pdim, 2);
+  struct gkyl_range local, local_ext;
+  gkyl_create_grid_ranges(&conf_grid, ghost, &local_ext, &local);
+  const int sys_n = cbasis.num_basis * (udim + 1);
+
+  // Advance ranges: small, large, small.
+  struct gkyl_range rngs[3];
+  const int sub_lower[2][2] = {{5, 3}, {2, 7}}, sub_upper[2][2] = {{68, 66}, {65, 70}};
+  gkyl_sub_range_init(&rngs[0], &local, sub_lower[0], sub_upper[0]);
+  rngs[1] = local;
+  gkyl_sub_range_init(&rngs[2], &local, sub_lower[1], sub_upper[1]);
+  TEST_CHECK(rngs[0].volume == 4096 && rngs[2].volume == 4096 && rngs[1].volume == 5184);
+
+  struct prim_rows_species sp[2] = {
+    {cdim, udim, 1.0, {0.4, -0.3, 0.2}, 0.9, 1.0, 0.0},
+    {cdim, udim, 0.7, {-0.2, 0.5, 0.1}, 0.6, 0.8, 1.3}
+  };
+  struct gkyl_array *moms[2], *prim[2], *moms_d[2], *prim_d[2];
+  for (int s = 0; s < 2; ++s) {
+    moms[s] = prim_rows_project(&conf_grid, &cbasis, &local_ext, udim + 2, prim_rows_moms, &sp[s]);
+    prim[s] = prim_rows_project(&conf_grid, &cbasis, &local_ext, udim + 1, prim_rows_prim, &sp[s]);
+    moms_d[s] = prim_rows_to_dev(moms[s]);
+    prim_d[s] = prim_rows_to_dev(prim[s]);
+  }
+  struct gkyl_array *bcorr =
+    prim_rows_project(&conf_grid, &cbasis, &local_ext, udim + 1, prim_rows_bcorr, &sp[0]);
+  struct gkyl_array *nu =
+    prim_rows_project(&conf_grid, &cbasis, &local_ext, 1, prim_rows_nu, &sp[0]);
+  struct gkyl_array *greene =
+    prim_rows_project(&conf_grid, &cbasis, &local_ext, 1, prim_rows_nu, &sp[1]);
+  struct gkyl_array *bcorr_d = prim_rows_to_dev(bcorr), *nu_d = prim_rows_to_dev(nu);
+  struct gkyl_array *greene_d = prim_rows_to_dev(greene);
+
+  gkyl_prim_lbo_calc *pcalc = gkyl_prim_lbo_vlasov_calc_new(&grid, &cbasis, &pbasis, &local, true);
+  gkyl_prim_lbo_cross_calc *ccalc =
+    gkyl_prim_lbo_vlasov_cross_calc_new(&grid, &cbasis, &pbasis, &local, true);
+  TEST_CHECK(pcalc->advance_cu == prim_lbo_calc_advance_generic_cu);
+  TEST_CHECK(ccalc->advance_cu == prim_lbo_cross_calc_advance_generic_cu);
+
+  for (int adv_idx = 0; adv_idx < 3; ++adv_idx) {
+    const struct gkyl_range *rng = &rngs[adv_idx];
+    gkyl_prim_lbo_calc *pcalc_h =
+      gkyl_prim_lbo_vlasov_calc_new(&grid, &cbasis, &pbasis, &local, false);
+    gkyl_prim_lbo_cross_calc *ccalc_h =
+      gkyl_prim_lbo_vlasov_cross_calc_new(&grid, &cbasis, &pbasis, &local, false);
+    struct gkyl_array *self_h = mkarr(sys_n, local_ext.volume),
+                      *cross_h = mkarr(sys_n, local_ext.volume);
+    struct gkyl_array *self_d = mkarr_cu(sys_n, local_ext.volume),
+                      *cross_d = mkarr_cu(sys_n, local_ext.volume);
+    gkyl_array_clear(self_h, prim_rows_sentinel);
+    gkyl_array_clear(cross_h, prim_rows_sentinel);
+    gkyl_array_clear(self_d, prim_rows_sentinel);
+    gkyl_array_clear(cross_d, prim_rows_sentinel);
+
+    gkyl_prim_lbo_calc_advance(pcalc_h, rng, moms[0], bcorr, nu, self_h);
+    gkyl_prim_lbo_cross_calc_advance(
+      ccalc_h, rng, greene, 1.0, moms[0], prim[0], 2.5, moms[1], prim[1], bcorr, nu, cross_h
+    );
+    gkyl_prim_lbo_calc_advance(pcalc, rng, moms_d[0], bcorr_d, nu_d, self_d);
+    gkyl_prim_lbo_cross_calc_advance(
+      ccalc, rng, greene_d, 1.0, moms_d[0], prim_d[0], 2.5, moms_d[1], prim_d[1], bcorr_d, nu_d,
+      cross_d
+    );
+    checkCuda(cudaGetLastError());
+    struct gkyl_array *self_g = prim_rows_to_host(self_d), *cross_g = prim_rows_to_host(cross_d);
+
+    bool ghosts_kept = true;
+    double rel_self = prim_rows_rel_l2(rng, &local_ext, self_h, self_g, &ghosts_kept);
+    double rel_cross = prim_rows_rel_l2(rng, &local_ext, cross_h, cross_g, &ghosts_kept);
+    TEST_CHECK(rel_self < 1e-13);
+    TEST_MSG("advance %d (%ld cells): self rel L2 %.3e", adv_idx, rng->volume, rel_self);
+    TEST_CHECK(rel_cross < 1e-13);
+    TEST_MSG("advance %d (%ld cells): cross rel L2 %.3e", adv_idx, rng->volume, rel_cross);
+    TEST_CHECK(ghosts_kept);
+    TEST_MSG("advance %d: a cell outside the range lost the sentinel", adv_idx);
+    // Buffers: the generic path holds exactly this range's systems (As->num == volume), so the
+    // batched LU solve never factors stale systems after a shrink.
+    TEST_CHECK(pcalc->As->num == rng->volume && ccalc->As->num == rng->volume);
+    TEST_CHECK(pcalc->mem != 0 && ccalc->mem != 0);
+
+    gkyl_prim_lbo_calc_release(pcalc_h);
+    gkyl_prim_lbo_cross_calc_release(ccalc_h);
+    struct gkyl_array *outs[] = {self_h, cross_h, self_d, cross_d, self_g, cross_g};
+    for (int i = 0; i < sizeof(outs) / sizeof(outs[0]); ++i) {
+      gkyl_array_release(outs[i]);
+    }
+  }
+
+  gkyl_prim_lbo_calc_release(pcalc);
+  gkyl_prim_lbo_cross_calc_release(ccalc);
+  struct gkyl_array *arrs[] = {moms[0],   moms[1],   prim[0],   prim[1], moms_d[0],
+                               moms_d[1], prim_d[0], prim_d[1], bcorr,   nu,
+                               greene,    bcorr_d,   nu_d,      greene_d};
+  for (int i = 0; i < sizeof(arrs) / sizeof(arrs[0]); ++i) {
+    gkyl_array_release(arrs[i]);
+  }
+}
+
+void
+test_prim_vlasov_regrow_generic_dev()
+{
+  prim_regrow_check();
+}
+#endif
+
 TEST_LIST = {
   {"test_prim_vlasov_1x1v_p2_ho", test_prim_vlasov_1x1v_p2_ho},
   {"test_prim_vlasov_1x2v_p2_ho", test_prim_vlasov_1x2v_p2_ho},
 #ifdef GKYL_HAVE_CUDA
   {"test_prim_vlasov_1x1v_p2_dev", test_prim_vlasov_1x1v_p2_dev},
   {"test_prim_vlasov_1x2v_p2_dev", test_prim_vlasov_1x2v_p2_dev},
+  {"test_prim_vlasov_regrow_generic_dev", test_prim_vlasov_regrow_generic_dev},
 #endif
   {NULL, NULL}
 };

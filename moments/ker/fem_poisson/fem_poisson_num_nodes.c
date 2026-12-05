@@ -1,86 +1,105 @@
-#include <gkyl_fem_poisson_kernels.h> 
- 
-long fem_poisson_num_nodes_global_1x_ser_p1_periodicx(const int *numCells) 
-{ 
-  // numCells:       number of cells in each direction.
+#include <gkyl_fem_poisson_kernels.h>
 
-  return numCells[0];
+long
+fem_poisson_num_nodes_global_1x_ser_p1_periodicx(const int *numCells)
+{
+  // numCells:       number of cells in each direction.
+  long nx = (long)numCells[0];
+  return nx;
 }
 
-long fem_poisson_num_nodes_global_1x_ser_p2_periodicx(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_1x_ser_p2_periodicx(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return 2*(numCells[0]-1)+2;
+  long nx = (long)numCells[0];
+  return 2L * (nx - 1L) + 2L;
 }
 
-long fem_poisson_num_nodes_global_1x_ser_p1_nonperiodicx(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_1x_ser_p1_nonperiodicx(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return numCells[0]+1;
+  long nx = (long)numCells[0];
+  return nx + 1L;
 }
 
-long fem_poisson_num_nodes_global_1x_ser_p2_nonperiodicx(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_1x_ser_p2_nonperiodicx(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return 2*(numCells[0]-1)+3;
+  long nx = (long)numCells[0];
+  return 2L * (nx - 1L) + 3L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p1_periodicx_periodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p1_periodicx_periodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return numCells[1]+(numCells[0]-1)*(numCells[1]-1)+numCells[0]-1;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return ny + (nx - 1L) * (ny - 1L) + nx - 1L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p2_periodicx_periodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p2_periodicx_periodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return 3*(numCells[0]-1)*(numCells[1]-1)+3*(numCells[1]-1)+3*(numCells[0]-1)+3;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return 3L * (nx - 1L) * (ny - 1L) + 3L * (ny - 1L) + 3L * (nx - 1L) + 3L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p1_periodicx_nonperiodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p1_periodicx_nonperiodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return numCells[1]+(numCells[0]-1)*(numCells[1]-1)+2*(numCells[0]-1)+1;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return ny + (nx - 1L) * (ny - 1L) + 2L * (nx - 1L) + 1L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p2_periodicx_nonperiodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p2_periodicx_nonperiodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return 3*(numCells[0]-1)*(numCells[1]-1)+3*(numCells[1]-1)+5*(numCells[0]-1)+5;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return 3L * (nx - 1L) * (ny - 1L) + 3L * (ny - 1L) + 5L * (nx - 1L) + 5L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p1_nonperiodicx_periodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p1_nonperiodicx_periodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return (numCells[0]-1)*(numCells[1]-1)+2*(numCells[1]-1)+numCells[0]+1;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return (nx - 1L) * (ny - 1L) + 2L * (ny - 1L) + nx + 1L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p2_nonperiodicx_periodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p2_nonperiodicx_periodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return 3*(numCells[0]-1)*(numCells[1]-1)+5*(numCells[1]-1)+3*(numCells[0]-1)+5;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return 3L * (nx - 1L) * (ny - 1L) + 5L * (ny - 1L) + 3L * (nx - 1L) + 5L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p1_nonperiodicx_nonperiodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p1_nonperiodicx_nonperiodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return (numCells[0]-1)*(numCells[1]-1)+2*(numCells[1]-1)+2*(numCells[0]-1)+4;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return (nx - 1L) * (ny - 1L) + 2L * (ny - 1L) + 2L * (nx - 1L) + 4L;
 }
 
-long fem_poisson_num_nodes_global_2x_ser_p2_nonperiodicx_nonperiodicy(const int *numCells) 
-{ 
+long
+fem_poisson_num_nodes_global_2x_ser_p2_nonperiodicx_nonperiodicy(const int *numCells)
+{
   // numCells:       number of cells in each direction.
-
-  return 3*(numCells[0]-1)*(numCells[1]-1)+5*(numCells[1]-1)+5*(numCells[0]-1)+8;
+  long nx = (long)numCells[0];
+  long ny = (long)numCells[1];
+  return 3L * (nx - 1L) * (ny - 1L) + 5L * (ny - 1L) + 5L * (nx - 1L) + 8L;
 }
-

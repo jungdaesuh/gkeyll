@@ -172,6 +172,7 @@ vm_species_projection_init(
         .max_iter = max_iter,
         .eps = iter_eps,
         .use_last_converged = use_last_converged,
+        .proj_lte = proj->proj_lte, // same inputs: share its quadrature buffers
       };
       proj->corr_lte = gkyl_vlasov_lte_correct_inew(&inp_corr);
     }

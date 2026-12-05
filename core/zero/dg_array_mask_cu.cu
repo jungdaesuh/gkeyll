@@ -336,6 +336,7 @@ gkyl_dg_array_mask_cu_dev_new(struct gkyl_dg_array_mask *mask_ho)
   mask->conf_rng_ext = mask_ho->conf_rng_ext;
   mask->vel_rng = mask_ho->vel_rng;
   mask->mask_rng = mask_ho->mask_rng;
+  mask->mask_rng_val = mask_ho->mask_rng_val;
   mask->mask_rng_ext = mask_ho->mask_rng_ext;
   mask->mask_rng_ndim = mask_ho->mask_rng_ndim;
   mask->mask_arr = 0;

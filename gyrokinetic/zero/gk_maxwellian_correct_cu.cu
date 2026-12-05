@@ -52,7 +52,7 @@ gkyl_gk_maxwellian_correct_all_moments_abs_diff_cu_ker(
     // correct target moments in SI units and minimize finite precision issues.
     // However, upar (1st component) may be ~ 0 and if it is,
     // we normalize it with the target thermal veocity instead.
-    if (linc2 == 1 && moms_target_local[linc2 * nc] < sqrt(moms_target_local[2 * nc])) {
+    if (linc2 == 1 && fabs(moms_target_local[linc2 * nc]) < sqrt(moms_target_local[2 * nc])) {
       abs_diff_moms_local[linc2] = fabs(moms_local[linc2 * nc] - moms_target_local[linc2 * nc]) /
                                    sqrt(moms_target_local[2 * nc]);
     } else {

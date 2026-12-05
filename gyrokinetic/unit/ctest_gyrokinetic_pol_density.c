@@ -13,6 +13,9 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef GKYL_HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
 
 // Allocate array (filled with zeros).
 static struct gkyl_array *
@@ -465,6 +468,94 @@ test_pol_density_3x_flat_dev()
   test_3x_flat(true);
 }
 
+#ifdef GKYL_HAVE_CUDA
+static void
+test_pol_density_parity_dim_p1(int dim)
+{
+  int cells[3] = {5, 4, 4};
+  int poly_order = 1;
+  double lower[3] = {0.0, 0.0, 0.0};
+  double upper[3] = {1.0, 1.0, 1.0};
+  int ghost[3] = {1, 1, 1};
+
+  struct gkyl_rect_grid grid;
+  gkyl_rect_grid_init(&grid, dim, lower, upper, cells);
+
+  struct gkyl_basis basis, phi_pol_basis;
+  gkyl_cart_modal_serendip(&basis, dim, poly_order);
+  gkyl_cart_modal_tensor(&phi_pol_basis, dim, poly_order + 1);
+
+  struct gkyl_range local, local_ext;
+  gkyl_create_grid_ranges(&grid, ghost, &local_ext, &local);
+
+  struct gkyl_array *eps_ho = mkarr(false, basis.num_basis, local_ext.volume);
+  struct gkyl_array *eps_dev = mkarr(true, basis.num_basis, local_ext.volume);
+  struct gkyl_array *phi_ho = mkarr(false, phi_pol_basis.num_basis, local_ext.volume);
+  struct gkyl_array *phi_dev = mkarr(true, phi_pol_basis.num_basis, local_ext.volume);
+  struct gkyl_array *npol_ho = mkarr(false, basis.num_basis, local_ext.volume);
+  struct gkyl_array *npol_dev = mkarr(true, basis.num_basis, local_ext.volume);
+  struct gkyl_array *npol_cmp = mkarr(false, basis.num_basis, local_ext.volume);
+
+  void (*eval_fn)(double, const double *, double *, void *) =
+    dim == 1 ? evalFunc1x_quad : (dim == 2 ? evalFunc2x_quad : evalFunc3x_quad);
+
+  struct gkyl_eval_on_nodes *eps_proj = gkyl_eval_on_nodes_new(&grid, &basis, 1, eval_fn, NULL);
+  gkyl_eval_on_nodes_advance(eps_proj, 0.0, &local, eps_ho);
+  gkyl_eval_on_nodes_release(eps_proj);
+  gkyl_array_copy(eps_dev, eps_ho);
+
+  struct gkyl_eval_on_nodes *phi_proj =
+    gkyl_eval_on_nodes_new(&grid, &phi_pol_basis, 1, eval_fn, NULL);
+  gkyl_eval_on_nodes_advance(phi_proj, 0.0, &local, phi_ho);
+  gkyl_eval_on_nodes_release(phi_proj);
+  gkyl_array_copy(phi_dev, phi_ho);
+
+  struct gkyl_gyrokinetic_pol_density *op_ho = gkyl_gyrokinetic_pol_density_new(basis, grid, false);
+  struct gkyl_gyrokinetic_pol_density *op_dev = gkyl_gyrokinetic_pol_density_new(basis, grid, true);
+
+  gkyl_gyrokinetic_pol_density_advance(op_ho, &local, eps_ho, phi_ho, npol_ho);
+  gkyl_gyrokinetic_pol_density_advance(op_dev, &local, eps_dev, phi_dev, npol_dev);
+  gkyl_array_copy(npol_cmp, npol_dev);
+
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, &local);
+  while (gkyl_range_iter_next(&iter)) {
+    long idx = gkyl_range_idx(&local, iter.idx);
+    const double *h = gkyl_array_cfetch(npol_ho, idx);
+    const double *d = gkyl_array_cfetch(npol_cmp, idx);
+    for (int k = 0; k < basis.num_basis; ++k) {
+      TEST_CHECK(gkyl_compare(h[k], d[k], 1e-12));
+    }
+  }
+
+  gkyl_gyrokinetic_pol_density_release(op_dev);
+  gkyl_gyrokinetic_pol_density_release(op_ho);
+  gkyl_array_release(npol_cmp);
+  gkyl_array_release(npol_dev);
+  gkyl_array_release(npol_ho);
+  gkyl_array_release(phi_dev);
+  gkyl_array_release(phi_ho);
+  gkyl_array_release(eps_dev);
+  gkyl_array_release(eps_ho);
+}
+
+void
+test_pol_density_3x_stack_dev()
+{
+  size_t stack_before = 0, stack_after = 0;
+  TEST_CHECK(cudaDeviceGetLimit(&stack_before, cudaLimitStackSize) == cudaSuccess);
+
+  test_pol_density_parity_dim_p1(1);
+  test_pol_density_parity_dim_p1(2);
+  test_pol_density_parity_dim_p1(3);
+
+  TEST_CHECK(cudaDeviceSynchronize() == cudaSuccess);
+  TEST_CHECK(cudaDeviceGetLimit(&stack_after, cudaLimitStackSize) == cudaSuccess);
+  TEST_CHECK(stack_after <= stack_before);
+  TEST_MSG("pol_density p1 stack grew: before=%zu after=%zu", stack_before, stack_after);
+}
+#endif
+
 TEST_LIST = {
   {"test_pol_density_1x_flat_ho", test_pol_density_1x_flat_ho},
   {"test_pol_density_1x_quad_ho", test_pol_density_1x_quad_ho},
@@ -475,6 +566,7 @@ TEST_LIST = {
   {"test_pol_density_1x_quad_dev", test_pol_density_1x_quad_dev},
   {"test_pol_density_2x_quad_dev", test_pol_density_2x_quad_dev},
   {"test_pol_density_3x_flat_dev", test_pol_density_3x_flat_dev},
+  {"test_pol_density_3x_stack_dev", test_pol_density_3x_stack_dev},
 #endif
   {NULL, NULL}
 };

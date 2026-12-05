@@ -152,6 +152,9 @@ struct gkyl_dg_calc_pkpm_vars {
   pkpm_penalization_t
     pkpm_penalization[3]; // kernel for computing pkpm acceleration and Lax variables
   pkpm_limiter_t pkpm_limiter[3]; // kernel for limiting slopes of fluid variables
+  bool use_fast_limiter_cu; // true if the -rdc=false direct-dispatch limiter handles this basis
+  bool use_fast_vars_cu; // true if the -rdc=false direct-dispatch vars kernels handle this basis
+  enum gkyl_basis_type b_type; // basis type (host mirror, for fast dispatch)
 
   uint32_t flags;
   struct gkyl_dg_calc_pkpm_vars *on_dev; // pointer to itself or device data

@@ -95,7 +95,9 @@ gkyl_twistshift_dg_advance_cu(
   );
 
   // Perform the mat-mat multiplications.
-  gkyl_nmat_mm(1.0, 0.0, GKYL_NO_TRANS, up->scimat, GKYL_NO_TRANS, up->fmat, up->mm_contr);
+  gkyl_nmat_mm_pa(
+    up->mm_mem, 1.0, 0.0, GKYL_NO_TRANS, up->scimat, GKYL_NO_TRANS, up->fmat, up->mm_contr
+  );
 
   // Clear the ghost range.
   gkyl_array_clear_range(ftar, 0.0, &up->ghost_r);

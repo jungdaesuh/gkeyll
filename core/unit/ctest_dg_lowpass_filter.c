@@ -13,6 +13,9 @@
 #include <gkyl_rect_grid.h>
 
 #include <math.h>
+#ifdef GKYL_HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
 
 #define FILTER_DIR 0 // Direction filtered in every test below.
 #define FOUT_FILL 7.0 // Value fout is cleared to before each application.
@@ -402,6 +405,104 @@ test_dg_lowpass_filter_3x_conservation_dev()
 {
   dg_lowpass_filter_conservation(true, 3, (int[]){64, 8, 6});
 }
+
+void
+test_dg_lowpass_filter_3x2v_stack_dev()
+{
+  size_t stack_before = 0, stack_after = 0;
+  TEST_CHECK(cudaDeviceGetLimit(&stack_before, cudaLimitStackSize) == cudaSuccess);
+
+  // Exact CPU vs GPU parity on a 3x2v gkhyb p1 grid (48 modes) for both full reflected
+  // range and truncated interior sub-range across two filter directions.
+  int cells[] = {12, 4, 4, 4, 2};
+  double lower[] = {0.0, 0.0, 0.0, -3.0, 0.0};
+  double upper[] = {1.0, 1.0, 1.0, 3.0, 4.0};
+  int nghost[] = {1, 1, 1, 0, 0};
+
+  struct gkyl_rect_grid grid;
+  gkyl_rect_grid_init(&grid, 5, lower, upper, cells);
+  struct gkyl_basis basis;
+  gkyl_cart_modal_gkhybrid(&basis, 3, 2);
+  struct gkyl_range local, local_ext;
+  gkyl_create_grid_ranges(&grid, nghost, &local_ext, &local);
+
+  struct gkyl_array *fin_ho = mkarr(false, basis.num_basis, local_ext.volume);
+  struct gkyl_array *fin_dev = mkarr(true, basis.num_basis, local_ext.volume);
+  struct gkyl_array *fout_ho = mkarr(false, basis.num_basis, local_ext.volume);
+  struct gkyl_array *fout_dev = mkarr(true, basis.num_basis, local_ext.volume);
+  struct gkyl_array *fout_cmp = mkarr(false, basis.num_basis, local_ext.volume);
+
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, &local);
+  while (gkyl_range_iter_next(&iter)) {
+    long idx = gkyl_range_idx(&local, iter.idx);
+    double *p = gkyl_array_fetch(fin_ho, idx);
+    for (int c = 0; c < basis.num_basis; ++c) {
+      p[c] = sin(0.17 * idx + 0.31 * c) + 0.5 * cos(0.41 * iter.idx[0] - 0.23 * iter.idx[1]);
+    }
+  }
+  gkyl_array_copy(fin_dev, fin_ho);
+
+  int sub_lo[5], sub_up[5];
+  for (int d = 0; d < 5; ++d) {
+    sub_lo[d] = local.lower[d];
+    sub_up[d] = local.upper[d];
+  }
+  sub_lo[0] = 3;
+  sub_up[0] = 9;
+  struct gkyl_range sub;
+  gkyl_sub_range_init(&sub, &local, sub_lo, sub_up);
+
+  const struct gkyl_range *rngs[2] = {&local, &sub};
+  for (int r = 0; r < 2; ++r) {
+    int M = 4;
+    double cutoff = grid.dx[0] / 0.25;
+    gkyl_array_clear(fout_ho, FOUT_FILL);
+    gkyl_array_clear(fout_dev, FOUT_FILL);
+
+    struct gkyl_dg_lowpass_filter *lpf_ho =
+      gkyl_dg_lowpass_filter_new(0, M, cutoff, &basis, &grid, rngs[r], false);
+    struct gkyl_dg_lowpass_filter *lpf_dev =
+      gkyl_dg_lowpass_filter_new(0, M, cutoff, &basis, &grid, rngs[r], true);
+
+    gkyl_dg_lowpass_filter_advance(lpf_ho, fin_ho, fout_ho);
+    gkyl_dg_lowpass_filter_advance(lpf_dev, fin_dev, fout_dev);
+    gkyl_array_copy(fout_cmp, fout_dev);
+
+    gkyl_range_iter_init(&iter, &local);
+    while (gkyl_range_iter_next(&iter)) {
+      long idx = gkyl_range_idx(&local, iter.idx);
+      const double *h = gkyl_array_cfetch(fout_ho, idx);
+      const double *d = gkyl_array_cfetch(fout_cmp, idx);
+      double cell_scale = 0.0;
+      for (int c = 0; c < basis.num_basis; ++c) {
+        cell_scale = fmax(cell_scale, fabs(h[c]));
+      }
+      double tol = 1e-13 * fmax(1.0, cell_scale);
+      for (int c = 0; c < basis.num_basis; ++c) {
+        TEST_CHECK(fabs(h[c] - d[c]) <= tol);
+        TEST_MSG(
+          "lowpass r=%d idx=%ld c=%d ho=%.16e dev=%.16e diff=%.3e", r, idx, c, h[c], d[c],
+          h[c] - d[c]
+        );
+      }
+    }
+
+    gkyl_dg_lowpass_filter_release(lpf_dev);
+    gkyl_dg_lowpass_filter_release(lpf_ho);
+  }
+
+  TEST_CHECK(cudaDeviceSynchronize() == cudaSuccess);
+  TEST_CHECK(cudaDeviceGetLimit(&stack_after, cudaLimitStackSize) == cudaSuccess);
+  TEST_CHECK(stack_after <= stack_before);
+  TEST_MSG("dg_lowpass_filter stack grew: before=%zu after=%zu", stack_before, stack_after);
+
+  gkyl_array_release(fout_cmp);
+  gkyl_array_release(fout_dev);
+  gkyl_array_release(fout_ho);
+  gkyl_array_release(fin_dev);
+  gkyl_array_release(fin_ho);
+}
 #endif
 
 TEST_LIST = {
@@ -418,6 +519,7 @@ TEST_LIST = {
   {"test_dg_lowpass_filter_1x_conservation_dev", test_dg_lowpass_filter_1x_conservation_dev},
   {"test_dg_lowpass_filter_2x_conservation_dev", test_dg_lowpass_filter_2x_conservation_dev},
   {"test_dg_lowpass_filter_3x_conservation_dev", test_dg_lowpass_filter_3x_conservation_dev},
+  {"test_dg_lowpass_filter_3x2v_stack_dev", test_dg_lowpass_filter_3x2v_stack_dev},
 #endif
   {NULL, NULL}
 };

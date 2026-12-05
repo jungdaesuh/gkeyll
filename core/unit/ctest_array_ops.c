@@ -1545,6 +1545,148 @@ test_array_copy_range_to_range_diff_range_dim_ho()
   test_array_copy_range_to_range_diff_range_dim(false);
 }
 
+static void
+test_array_copy_range_edge_cases(bool use_gpu)
+{
+  // 1. 5D periodic BC aliasing (out == inp), matching 2x3v p=2 (ncomp=112):
+  //    dir=0 collapses to 1 flat double2 slab; dir=1 exercises strided double2.
+  {
+    int cells[5] = {6, 5, 4, 4, 4};
+    int nghost[5] = {1, 1, 0, 0, 0};
+    double lo[5] = {0.0, 0.0, -1.0, -1.0, -1.0};
+    double hi[5] = {1.0, 1.0, 1.0, 1.0, 1.0};
+    struct gkyl_rect_grid grid;
+    gkyl_rect_grid_init(&grid, 5, lo, hi, cells);
+    struct gkyl_range local_ext, local;
+    gkyl_create_grid_ranges(&grid, nghost, &local_ext, &local);
+    struct gkyl_range lower_skin[2], lower_ghost[2], upper_skin[2], upper_ghost[2];
+    for (int dir = 0; dir < 2; ++dir) {
+      gkyl_skin_ghost_ranges(
+        &lower_skin[dir], &lower_ghost[dir], dir, GKYL_LOWER_EDGE, &local_ext, nghost
+      );
+      gkyl_skin_ghost_ranges(
+        &upper_skin[dir], &upper_ghost[dir], dir, GKYL_UPPER_EDGE, &local_ext, nghost
+      );
+    }
+
+    size_t ncomp = 112;
+    struct gkyl_array *a_ho = mkarr(false, ncomp, local_ext.volume);
+    struct gkyl_array *a_ref = mkarr(false, ncomp, local_ext.volume);
+    struct gkyl_array *a = mkarr(use_gpu, ncomp, local_ext.volume);
+    const double ghost_sentinel = -333.5;
+
+    struct gkyl_range_iter it;
+    gkyl_range_iter_init(&it, &local_ext);
+    while (gkyl_range_iter_next(&it)) {
+      long loc = gkyl_range_idx(&local_ext, it.idx);
+      double *d = gkyl_array_fetch(a_ho, loc);
+      bool in = gkyl_range_contains_idx(&local, it.idx);
+      for (size_t k = 0; k < ncomp; ++k) {
+        d[k] = in ? (double)(loc * 131 + (long)k + 1) * 0.25 : ghost_sentinel;
+      }
+    }
+    gkyl_array_copy(a_ref, a_ho);
+    gkyl_array_copy(a, a_ho);
+
+    for (int dir = 0; dir < 2; ++dir) {
+      gkyl_array_copy_range_to_range(a_ref, a_ref, &upper_ghost[dir], &lower_skin[dir]);
+      gkyl_array_copy_range_to_range(a_ref, a_ref, &lower_ghost[dir], &upper_skin[dir]);
+      gkyl_array_copy_range_to_range(a, a, &upper_ghost[dir], &lower_skin[dir]);
+      gkyl_array_copy_range_to_range(a, a, &lower_ghost[dir], &upper_skin[dir]);
+    }
+    // Self-copy no-op on identical range.
+    gkyl_array_copy_range(a, a, &local);
+
+    gkyl_array_copy(a_ho, a);
+    for (size_t i = 0; i < local_ext.volume * ncomp; ++i) {
+      double got = ((const double *)a_ho->data)[i];
+      double ref = ((const double *)a_ref->data)[i];
+      TEST_CHECK(got == ref);
+      TEST_MSG("5D periodic mismatch at flat idx %zu: got %.17g want %.17g", i, got, ref);
+    }
+
+    gkyl_array_release(a_ho);
+    gkyl_array_release(a_ref);
+    gkyl_array_release(a);
+  }
+
+  // 2. Odd ncomp (3, 7), odd trailing shapes, non-zero MPI lower[], ghost preservation,
+  //    and volume == 0 empty range across scalar & vec2 odd-tail paths.
+  {
+    int ext_lo[3] = {13, 27, 5};
+    int ext_hi[3] = {19, 35, 9}; // shape {7, 9, 5}
+    int sub_lo[3] = {14, 28, 6};
+    int sub_hi[3] = {18, 34, 8}; // shape {5, 7, 3}
+    struct gkyl_range ext_rng, sub_rng, dst_rng, empty_rng;
+    gkyl_range_init(&ext_rng, 3, ext_lo, ext_hi);
+    gkyl_sub_range_init(&sub_rng, &ext_rng, sub_lo, sub_hi);
+
+    int dst_ext_lo[3] = {3, 4, 1};
+    int dst_ext_hi[3] = {10, 12, 5}; // shape {8, 9, 5}
+    int dst_lo[3] = {5, 5, 2};
+    int dst_hi[3] = {9, 11, 4}; // shape {5, 7, 3}
+    struct gkyl_range dst_ext;
+    gkyl_range_init(&dst_ext, 3, dst_ext_lo, dst_ext_hi);
+    gkyl_sub_range_init(&dst_rng, &dst_ext, dst_lo, dst_hi);
+
+    struct gkyl_range empty_dst_rng;
+    int emp_hi[3] = {sub_lo[0] - 1, sub_hi[1], sub_hi[2]};
+    int emp_dst_hi[3] = {dst_lo[0] - 1, dst_hi[1], dst_hi[2]};
+    gkyl_sub_range_init(&empty_rng, &ext_rng, sub_lo, emp_hi);
+    gkyl_sub_range_init(&empty_dst_rng, &dst_ext, dst_lo, emp_dst_hi);
+    TEST_CHECK(empty_rng.volume == 0 && empty_dst_rng.volume == 0);
+
+    size_t ncomps[] = {3, 7};
+    for (size_t ni = 0; ni < 2; ++ni) {
+      size_t nc = ncomps[ni];
+      struct gkyl_array *src_ho = mkarr(false, nc, ext_rng.volume);
+      struct gkyl_array *dst_ref = mkarr(false, nc, dst_ext.volume);
+      struct gkyl_array *dst_ho = mkarr(false, nc, dst_ext.volume);
+      struct gkyl_array *src = mkarr(use_gpu, nc, ext_rng.volume);
+      struct gkyl_array *dst = mkarr(use_gpu, nc, dst_ext.volume);
+
+      for (size_t i = 0; i < ext_rng.volume * nc; ++i) {
+        ((double *)src_ho->data)[i] = 1.25 + 0.5 * (double)i;
+      }
+      const double sentinel = 888.75;
+      gkyl_array_clear(dst_ref, sentinel);
+      gkyl_array_clear(dst, sentinel);
+      gkyl_array_copy(src, src_ho);
+
+      // Empty copy must leave dst completely untouched.
+      gkyl_array_copy_range_to_range(dst, src, &empty_dst_rng, &empty_rng);
+      gkyl_array_copy(dst_ho, dst);
+      for (size_t i = 0; i < dst_ext.volume * nc; ++i) {
+        TEST_CHECK(((const double *)dst_ho->data)[i] == sentinel);
+      }
+
+      // Shifted strided odd-ncomp copy.
+      gkyl_array_copy_range_to_range(dst_ref, src_ho, &dst_rng, &sub_rng);
+      gkyl_array_copy_range_to_range(dst, src, &dst_rng, &sub_rng);
+      gkyl_array_copy(dst_ho, dst);
+
+      for (size_t i = 0; i < dst_ext.volume * nc; ++i) {
+        double got = ((const double *)dst_ho->data)[i];
+        double ref = ((const double *)dst_ref->data)[i];
+        TEST_CHECK(got == ref);
+        TEST_MSG("3D odd nc=%zu mismatch at %zu: got %.17g want %.17g", nc, i, got, ref);
+      }
+
+      gkyl_array_release(src_ho);
+      gkyl_array_release(dst_ref);
+      gkyl_array_release(dst_ho);
+      gkyl_array_release(src);
+      gkyl_array_release(dst);
+    }
+  }
+}
+
+void
+test_array_copy_range_edge_cases_ho()
+{
+  test_array_copy_range_edge_cases(false);
+}
+
 void
 test_array_min_by_cell_ho()
 {
@@ -2732,6 +2874,12 @@ test_array_copy_range_to_range_diff_range_dim_dev()
 }
 
 void
+test_array_copy_range_edge_cases_dev()
+{
+  test_array_copy_range_edge_cases(true);
+}
+
+void
 test_array_min_by_cell_dev()
 {
   test_array_min_by_cell(true);
@@ -2796,6 +2944,7 @@ TEST_LIST = {
   {"array_copy_range_ho", test_array_copy_range_ho},
   {"array_copy_split_ho", test_array_copy_split_ho},
   {"array_copy_range_to_range_diff_range_dim_ho", test_array_copy_range_to_range_diff_range_dim_ho},
+  {"array_copy_range_edge_cases_ho", test_array_copy_range_edge_cases_ho},
   {"array_new_meta", test_array_new_meta},
   {"array_clear_basic", test_array_clear_basic},
   {"array_scale_basic", test_array_scale_basic},
@@ -2833,6 +2982,7 @@ TEST_LIST = {
   {"array_copy_range_dev", test_array_copy_range_dev},
   {"array_copy_range_to_range_diff_range_dim_dev", test_array_copy_range_to_range_diff_range_dim_dev
   },
+  {"array_copy_range_edge_cases_dev", test_array_copy_range_edge_cases_dev},
   {"array_comp_op_dev", test_array_comp_op_dev},
   {"array_randomize_dev", test_array_randomize_dev},
 #endif

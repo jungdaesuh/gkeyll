@@ -2,6 +2,9 @@
 
 source ./build-opts.sh
 
+# Gkeyll needs cuDSS 0.6.0 or later (uniform batches, see core/zero/cudss_ops.cu). An
+# installation given to configure with --cudss-inc/--cudss-lib must meet the same minimum.
+
 # Edit to suite your system
 # Location where dependency sources will be downloaded
 DEP_SOURCES=$GKYLSOFT/dep_src/

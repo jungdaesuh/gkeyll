@@ -32,8 +32,8 @@ gkyl_hyper_dg_advance_cu_kernel(
   // integer used for selecting between left-edge zero-flux BCs and right-edge zero-flux BCs
   int edge;
 
-  for (unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x; linc1 < update_range.volume;
-       linc1 += blockDim.x * gridDim.x) {
+  for (unsigned long linc1 = (unsigned long)threadIdx.x + (unsigned long)blockIdx.x * (unsigned long)blockDim.x; linc1 < update_range.volume;
+       linc1 += (unsigned long)blockDim.x * (unsigned long)gridDim.x) {
     // inverse index from linc1 to idxc
     // must use gkyl_sub_range_inv_idx so that linc1=0 maps to idxc={1,1,...}
     // since update_range is a subrange
@@ -102,6 +102,13 @@ gkyl_hyper_dg_advance_cu(
   struct gkyl_array *GKYL_RESTRICT rhs
 )
 {
+  if (up->advance_fast_cu && up->advance_fast_cu(up, update_range, fIn, cflrate, rhs)) {
+    return;
+  }
+  if (gkyl_hyper_dg_try_fast_cu(up, update_range, fIn, cflrate, rhs)) {
+    return;
+  }
+
   int nblocks = update_range->nblocks;
   int nthreads = update_range->nthreads;
 
@@ -113,7 +120,10 @@ gkyl_hyper_dg_advance_cu(
 void
 gkyl_hyper_dg_set_update_vol_cu(gkyl_hyper_dg *up, int update_vol_term)
 {
-  gkyl_hyper_dg_set_update_vol_cu_kernel<<<1, 1>>>(up, update_vol_term);
+  // Keep the host mirror in sync: the non-RDC fast path reads it on the host, while the stock
+  // device kernel reads the copy on the device object.
+  up->update_vol_term = update_vol_term;
+  gkyl_hyper_dg_set_update_vol_cu_kernel<<<1, 1>>>(up->on_dev, update_vol_term);
 }
 
 gkyl_hyper_dg *
@@ -146,6 +156,7 @@ gkyl_hyper_dg_cu_dev_new(
 
   up->flags = 0;
   GKYL_SET_CU_ALLOC(up->flags);
+  up->advance_fast_cu = NULL;
 
   // copy host struct to device struct
   gkyl_hyper_dg *up_cu = (gkyl_hyper_dg *)gkyl_cu_malloc(sizeof(gkyl_hyper_dg));

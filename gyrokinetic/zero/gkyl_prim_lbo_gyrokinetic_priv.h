@@ -128,4 +128,23 @@ struct gkyl_prim_lbo_type *gkyl_prim_lbo_gyrokinetic_cu_dev_new_with_vdim(
   const struct gkyl_basis *cbasis, int vdim, int num_phase
 );
 
+struct gkyl_prim_lbo_calc;
+struct gkyl_prim_lbo_cross_calc;
+
+/**
+ * Give a GPU self-primitive-moment updater of a gyrokinetic type the single-warp LU advance of its
+ * basis (serendipity, N = 2 * num_config <= 32: 1x1v-2x2v p1/p2 and 3x2v p1); other bases keep the
+ * generic advance.
+ *
+ * @param calc Updater from gkyl_prim_lbo_calc_new with a gyrokinetic type and use_gpu
+ */
+void prim_lbo_gyrokinetic_calc_set_advance_cu(struct gkyl_prim_lbo_calc *calc);
+
+/**
+ * Same as prim_lbo_gyrokinetic_calc_set_advance_cu, for a cross-primitive-moment updater.
+ *
+ * @param calc Updater from gkyl_prim_lbo_cross_calc_new with a gyrokinetic type and use_gpu
+ */
+void prim_lbo_gyrokinetic_cross_calc_set_advance_cu(struct gkyl_prim_lbo_cross_calc *calc);
+
 #endif

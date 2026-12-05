@@ -90,9 +90,15 @@ gkyl_vlasov_lte_correct_inew(const struct gkyl_vlasov_lte_correct_inp *inp)
   };
   up->moments_up = gkyl_vlasov_lte_moments_inew(&inp_mom);
 
-  // Create a projection updater for projecting the LTE distribution function
+  // Create a projection updater for projecting the LTE distribution function, unless the
+  // caller shares one built from the same inputs.
   // Projection routine also corrects the density before returning
   // the LTE distribution function.
+  up->owns_proj_lte = inp->proj_lte == 0;
+  if (!up->owns_proj_lte) {
+    up->proj_lte = inp->proj_lte;
+    return up;
+  }
   struct gkyl_vlasov_lte_proj_on_basis_inp inp_proj = {
     .phase_grid = inp->phase_grid,
     .vel_grid = inp->vel_grid,
@@ -272,7 +278,9 @@ gkyl_vlasov_lte_correct_release(gkyl_vlasov_lte_correct *up)
   gkyl_free(up->error);
 
   gkyl_vlasov_lte_moments_release(up->moments_up);
-  gkyl_vlasov_lte_proj_on_basis_release(up->proj_lte);
+  if (up->owns_proj_lte) {
+    gkyl_vlasov_lte_proj_on_basis_release(up->proj_lte);
+  }
 
   gkyl_free(up);
 }

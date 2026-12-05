@@ -7,6 +7,9 @@
 #include <gkyl_gk_field_priv.h>
 #include <gkyl_array_rio_priv.h>
 #include <gkyl_comm_io.h>
+#ifdef GKYL_HAVE_CUDA
+#include <gkyl_ambi_bolt_potential_p1_priv.h>
+#endif
 
 #include <assert.h>
 #include <float.h>
@@ -91,6 +94,34 @@ gk_field_calc_ambi_pot_sheath_vals(gkyl_gyrokinetic_app *app, struct gk_field *f
 static void
 gk_field_rhs_boltzmann(struct gkyl_gyrokinetic_app *app, struct gk_field *field)
 {
+#ifdef GKYL_HAVE_CUDA
+  if (app->use_gpu && app->cdim == 1 && app->basis.b_type == GKYL_BASIS_MODAL_SERENDIPITY &&
+      app->basis.poly_order == 1) {
+    int comm_sz;
+    gkyl_comm_get_size(app->comm, &comm_sz);
+    if (comm_sz == 1) {
+      int last_ion = -1;
+      for (int i = 0; i < app->num_species; ++i) {
+        if (app->species[i].info.charge > 0.0) {
+          last_ion = i;
+        }
+      }
+      if (last_ion >= 0) {
+        struct gk_species *gks = &app->species[last_ion];
+        gkyl_ambi_bolt_potential_rhs_1x_p1_cu(
+          app->grid.dx[0], field->info.electron_charge, field->info.electron_mass,
+          field->info.electron_temp, &app->local, &app->local_lower_skin[0],
+          &app->local_lower_ghost[0], &app->local_upper_skin[0], &app->local_upper_ghost[0],
+          app->gk_geom->geo_int.cmag, app->gk_geom->geo_int.jacobtot_inv, gks->m0.marr,
+          field->rho_c, field->sheath_vals[0], field->sheath_vals[1], field->phi_smooth
+        );
+        gk_field_fem_projection_par(app, field, field->phi_smooth, field->phi_smooth);
+        return;
+      }
+    }
+  }
+#endif
+
   // Compute sheath density n_i,s and potential phi_s = (Te/e)*ln(n_i,s*v_te/(sqrt(2*pi)*Gamma_i)).
   gk_field_calc_ambi_pot_sheath_vals(app, app->field);
 

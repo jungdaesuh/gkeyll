@@ -98,7 +98,7 @@ struct gkyl_dg_eqn *
 gkyl_dg_euler_pkpm_cu_dev_new(const struct gkyl_basis *cbasis, const struct gkyl_range *conf_range)
 {
   struct dg_euler_pkpm *euler_pkpm =
-    (struct dg_euler_pkpm *)gkyl_malloc(sizeof(struct dg_euler_pkpm));
+    (struct dg_euler_pkpm *)gkyl_calloc(1, sizeof(struct dg_euler_pkpm));
 
   // set basic parameters
   euler_pkpm->eqn.num_equations = 3;

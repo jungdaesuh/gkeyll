@@ -572,11 +572,12 @@ test_array_reduce_range_2d_max_dev()
   }
 
   gkyl_free(a1max);
+  gkyl_free(a1max_correct);
   gkyl_cu_free(a1max_cu);
   gkyl_array_release(a1);
   gkyl_array_release(a1_cu);
 
-  gkyl_cu_free(b1max);
+  gkyl_free(b1max);
   gkyl_cu_free(b1max_cu);
   gkyl_array_release(b1);
   gkyl_array_release(b1_cu);
@@ -628,25 +629,250 @@ test_cu_array_reduce_range_max_timer(int NX, int NY, int VX, int VY)
   // Component-wise reduce array on subrange
   gkyl_cu_memset(a1max_cu, 0, sizeof(double) * numComp);
 
-  struct timespec tm = gkyl_wall_clock();
+  struct timespec tm = gkyl_wall_clock_sync();
 
   for (int i = 0; i < 100; ++i) {
     gkyl_array_reduce_range(a1max_cu, a1_cu, GKYL_MAX, &range);
   }
-  double red_tm = gkyl_time_diff_now_sec(tm);
+  double red_tm = gkyl_time_diff_now_sec_sync(tm);
 
   // printf("100 reductions on (%d,%d,%d,%d) took %g sec\n", NX, NY, VX, VY,
   // red_tm);
 
   gkyl_free(a1max);
+  gkyl_free(a1max_correct);
   gkyl_cu_free(a1max_cu);
   gkyl_array_release(a1);
   gkyl_array_release(a1_cu);
 
-  gkyl_cu_free(b1max);
+  gkyl_free(b1max);
   gkyl_cu_free(b1max_cu);
   gkyl_array_release(b1);
   gkyl_array_release(b1_cu);
+}
+
+// The device max and min reductions launch one block per GKYL_DEFAULT_NUM_THREADS cells and combine
+// the block results into the output with atomics. Stock Gkeyll reset the output inside every block
+// and reused CUB's shared storage across components without a barrier (fixed in eeb3c9d09): a block
+// that started after the block holding the extremum had combined its result erased it. A launch the
+// device holds in one wave hides that race (the 4096 cells below are 16 blocks); a launch of several
+// waves loses an extremum held by an early block. The fill puts every component's maximum and
+// minimum in the first block of the launch, each at its own thread, with the components in disjoint
+// value bands so that a value mixed across components is caught too, and cells outside a range hold
+// values beyond both extrema. Every value is a multiple of 1/4 below 2^23, so max, min and sum are
+// exact in any order and the device must reproduce them bit for bit. Before each reduction the
+// output is pre-filled with a value the reduction cannot overwrite unless it initializes the output
+// (above the maximum for max, below the minimum for min, the sum plus one for sum), so a dropped
+// output initialization fails the check. Each reduction is repeated REDUCE_LAUNCH_REPEATS times.
+enum { REDUCE_LAUNCH_REPEATS = 8 };
+
+// Value bands: component k holds background values in [k * 2^20, k * 2^20 + 2^14), its maximum
+// k * 2^20 + 2^15 and its minimum k * 2^20 - 2^15 inside the range, and k * 2^20 +- 2^17 outside it.
+static double
+reduce_launch_band(unsigned long comp, double offset)
+{
+  return (double)(comp << 20) + offset;
+}
+
+// Fills arr_ho and its device copy for a reduction over range (the whole array if range is NULL),
+// whose launch index is the position in row-major order (gkyl_sub_range_inv_idx); returns the
+// expected maximum, minimum and sum of each component.
+static void
+reduce_launch_fill(
+  struct gkyl_array *arr_ho, struct gkyl_array *arr_cu, const struct gkyl_range *range,
+  double *max_ref, double *min_ref, double *sum_ref
+)
+{
+  const unsigned long ncomp = arr_ho->ncomp;
+  TEST_ASSERT(2 * ncomp <= GKYL_DEFAULT_NUM_THREADS);
+  double *data = arr_ho->data;
+  for (unsigned long i = 0; i < arr_ho->size; ++i) {
+    for (unsigned long k = 0; k < ncomp; ++k) {
+      data[i * ncomp + k] = range ? reduce_launch_band(k, (i % 2) ? 131072.0 : -131072.0) :
+                                    reduce_launch_band(k, 0.0);
+    }
+  }
+  struct gkyl_range whole;
+  if (!range) {
+    gkyl_range_init_from_shape(&whole, 1, (int[]){(int)arr_ho->size});
+    range = &whole;
+  }
+  for (unsigned long k = 0; k < ncomp; ++k) {
+    sum_ref[k] = 0.0;
+  }
+  long launch_idx = 0;
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, range);
+  while (gkyl_range_iter_next(&iter)) {
+    double *cell = gkyl_array_fetch(arr_ho, gkyl_range_idx(range, iter.idx));
+    for (unsigned long k = 0; k < ncomp; ++k) {
+      double offset = 0.25 * (double)((launch_idx * 7919 + k * 104729) % 65536);
+      if (launch_idx == (long)k) {
+        offset = 32768.0; // maximum of component k at thread k of block 0
+      } else if (launch_idx == GKYL_DEFAULT_NUM_THREADS - 1 - (long)k) {
+        offset = -32768.0; // minimum of component k at thread 255 - k of block 0
+      }
+      cell[k] = reduce_launch_band(k, offset);
+      sum_ref[k] += cell[k];
+    }
+    launch_idx += 1;
+  }
+  for (unsigned long k = 0; k < ncomp; ++k) {
+    max_ref[k] = reduce_launch_band(k, 32768.0);
+    min_ref[k] = reduce_launch_band(k, -32768.0);
+  }
+  gkyl_array_copy(arr_cu, arr_ho);
+}
+
+// Reduces arr over range (the whole array if range is NULL) on the device and checks max, min and
+// sum against the fill's exact values, REDUCE_LAUNCH_REPEATS times.
+static void
+check_reduce_launch_dev(unsigned long ncomp, unsigned long ncells, const struct gkyl_range *range)
+{
+  struct gkyl_array *a_ho = gkyl_array_new(GKYL_DOUBLE, ncomp, ncells);
+  struct gkyl_array *a_cu = gkyl_array_cu_dev_new(GKYL_DOUBLE, ncomp, ncells);
+  double max_ref[ncomp], min_ref[ncomp], sum_ref[ncomp], res_ho[ncomp];
+  reduce_launch_fill(a_ho, a_cu, range, max_ref, min_ref, sum_ref);
+  double *res_cu = gkyl_cu_malloc(ncomp * sizeof(double));
+
+  // Pre-fill values: no reduction that initializes its output can leave them in place.
+  double max_prefill[ncomp], min_prefill[ncomp], sum_prefill[ncomp];
+  for (unsigned long k = 0; k < ncomp; ++k) {
+    max_prefill[k] = max_ref[k] + 1.0;
+    min_prefill[k] = min_ref[k] - 1.0;
+    sum_prefill[k] = sum_ref[k] + 1.0;
+  }
+
+  const enum gkyl_array_op ops[] = {GKYL_MAX, GKYL_MIN, GKYL_SUM};
+  const double *refs[] = {max_ref, min_ref, sum_ref};
+  const double *prefills[] = {max_prefill, min_prefill, sum_prefill};
+  const char *names[] = {"max", "min", "sum"};
+  for (int repeat = 0; repeat < REDUCE_LAUNCH_REPEATS; ++repeat) {
+    for (int op_idx = 0; op_idx < 3; ++op_idx) {
+      gkyl_cu_memcpy(res_cu, prefills[op_idx], ncomp * sizeof(double), GKYL_CU_MEMCPY_H2D);
+      if (range) {
+        gkyl_array_reduce_range(res_cu, a_cu, ops[op_idx], range);
+      } else {
+        gkyl_array_reduce(res_cu, a_cu, ops[op_idx]);
+      }
+      gkyl_cu_memcpy(res_ho, res_cu, ncomp * sizeof(double), GKYL_CU_MEMCPY_D2H);
+      for (unsigned long k = 0; k < ncomp; ++k) {
+        TEST_CHECK(res_ho[k] == refs[op_idx][k]);
+        TEST_MSG(
+          "%s over %s of %lu cells x %lu components, repeat %d, component %lu: device %.17g, "
+          "expected %.17g",
+          names[op_idx], range ? "a range" : "the array",
+          range ? (unsigned long)range->volume : ncells, ncomp, repeat, k, res_ho[k],
+          refs[op_idx][k]
+        );
+      }
+    }
+  }
+
+  gkyl_cu_free(res_cu);
+  gkyl_array_release(a_ho);
+  gkyl_array_release(a_cu);
+}
+
+// One launch wave: 4096 cells (16 blocks), on the whole array and on a 1D range over it.
+void
+test_array_reduce_multiblock_first_block_extremum_dev()
+{
+  unsigned long ncells = 4096;
+  check_reduce_launch_dev(8, ncells, NULL);
+  struct gkyl_range range;
+  gkyl_range_init(&range, 1, (int[]){1}, (int[]){(int)ncells});
+  check_reduce_launch_dev(8, ncells, &range);
+}
+
+// Whole-array launches of 2^20 cells (4096 blocks) with one component, and of 2^20 + 1 cells (a
+// partial last block) with eight.
+void
+test_array_reduce_large_launch_dev()
+{
+  check_reduce_launch_dev(1, 1ul << 20, NULL);
+  check_reduce_launch_dev(8, (1ul << 20) + 1, NULL);
+}
+
+// Range launches: a 1D sub-range of 2^20 cells starting 500 cells into a larger array, and the
+// 32^4 interior of a 4D grid with one ghost layer in the first two directions (a launch whose
+// cells are not contiguous in the array), each with three components.
+void
+test_array_reduce_range_large_launch_dev()
+{
+  const unsigned long ncells_1d = (1ul << 20) + 1000;
+  struct gkyl_range range_1d, sub_range_1d;
+  gkyl_range_init(&range_1d, 1, (int[]){1}, (int[]){(int)ncells_1d});
+  gkyl_sub_range_init(&sub_range_1d, &range_1d, (int[]){501}, (int[]){(1 << 20) + 500});
+  check_reduce_launch_dev(3, ncells_1d, &sub_range_1d);
+
+  struct gkyl_rect_grid grid;
+  struct gkyl_range range_4d, range_4d_ext;
+  gkyl_rect_grid_init(
+    &grid, 4, (double[]){0.0, 0.0, 0.0, 0.0}, (double[]){1.0, 1.0, 1.0, 1.0},
+    (int[]){32, 32, 32, 32}
+  );
+  gkyl_create_grid_ranges(&grid, (int[]){1, 1, 0, 0}, &range_4d_ext, &range_4d);
+  check_reduce_launch_dev(3, range_4d_ext.volume, &range_4d);
+}
+
+// Arrays and ranges of 2^32 or more cells (6dd18b526): the device reductions index cells with 64
+// bits. One component on a 65537 x 65536 range, 2^32 + 2^16 cells (32 GiB plus 512 KiB), holds 1
+// everywhere but the maximum 7 in the last cell and the minimum -11 in cell 2^32 + 1, both past
+// 2^32; the sum, 2^32 + 2^16 - 6, is exact in any order. Before the fix an 80 GB A100 returned a
+// maximum of 1 and a minimum of 0 for such an array. The case needs that much free device memory
+// plus 1 GiB, about 33 GiB (any A100, 40 or 80 GB), and is skipped, with a message, on a smaller
+// GPU such as a 32 GB RTX 5090. New device arrays are zeroed on the device, so it needs no host
+// buffer of that size.
+void
+test_array_reduce_4g_cells_dev()
+{
+  struct gkyl_range range;
+  gkyl_range_init_from_shape(&range, 2, (int[]){65537, 65536});
+  const unsigned long ncells = range.volume;
+  TEST_ASSERT(ncells == (1ul << 32) + (1ul << 16));
+
+  size_t mem_free = 0, mem_total = 0;
+  cudaMemGetInfo(&mem_free, &mem_total);
+  const size_t mem_need = ncells * sizeof(double) + (1ul << 30);
+  if (mem_free < mem_need) {
+    printf(
+      "\n  array_reduce_4g_cells_dev skipped: needs %zu bytes of free device memory, %zu free\n",
+      mem_need, mem_free
+    );
+    return;
+  }
+
+  struct gkyl_array *a_cu = gkyl_array_cu_dev_new(GKYL_DOUBLE, 1, ncells);
+  gkyl_array_clear(a_cu, 1.0);
+  const double vmax = 7.0, vmin = -11.0;
+  double *data_cu = a_cu->data;
+  gkyl_cu_memcpy(data_cu + (ncells - 1), &vmax, sizeof(double), GKYL_CU_MEMCPY_H2D);
+  gkyl_cu_memcpy(data_cu + ((1ul << 32) + 1), &vmin, sizeof(double), GKYL_CU_MEMCPY_H2D);
+
+  const enum gkyl_array_op ops[] = {GKYL_MAX, GKYL_MIN, GKYL_SUM};
+  const double refs[] = {vmax, vmin, (double)(ncells - 2) + vmax + vmin};
+  const char *names[] = {"max", "min", "sum"};
+  double *res_cu = gkyl_cu_malloc(sizeof(double));
+  for (int use_range = 0; use_range < 2; ++use_range) {
+    for (int op_idx = 0; op_idx < 3; ++op_idx) {
+      if (use_range) {
+        gkyl_array_reduce_range(res_cu, a_cu, ops[op_idx], &range);
+      } else {
+        gkyl_array_reduce(res_cu, a_cu, ops[op_idx]);
+      }
+      double res = 0.0;
+      gkyl_cu_memcpy(&res, res_cu, sizeof(double), GKYL_CU_MEMCPY_D2H);
+      TEST_CHECK(res == refs[op_idx]);
+      TEST_MSG(
+        "%s %s: device %.17g, exact %.17g", use_range ? "range" : "array", names[op_idx], res,
+        refs[op_idx]
+      );
+    }
+  }
+
+  gkyl_cu_free(res_cu);
+  gkyl_array_release(a_cu);
 }
 
 void
@@ -692,6 +918,11 @@ TEST_LIST = {
   {"array_reduce_max_big_dev", test_array_reduce_max_big_dev},
   {"array_reduce_range_1d_max_dev", test_array_reduce_range_1d_max_dev},
   {"array_reduce_range_2d_max_dev", test_array_reduce_range_2d_max_dev},
+  {"array_reduce_multiblock_first_block_extremum_dev",
+   test_array_reduce_multiblock_first_block_extremum_dev},
+  {"array_reduce_large_launch_dev", test_array_reduce_large_launch_dev},
+  {"array_reduce_range_large_launch_dev", test_array_reduce_range_large_launch_dev},
+  {"array_reduce_4g_cells_dev", test_array_reduce_4g_cells_dev},
   {"array_reduce_range_max_timer_32x32x40x40_dev", test_array_reduce_range_max_timer_32x32x40x40_dev
   },
   {"array_reduce_range_max_timer_32x32x32x32_dev", test_array_reduce_range_max_timer_32x32x32x32_dev

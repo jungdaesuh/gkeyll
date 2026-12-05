@@ -74,6 +74,19 @@ all: $(LLIB) ## Build all targets
 	$(MKDIR_P) $(dir $@)
 	$(CC) -c $(CFLAGS) $(ARCH_FLAGS) $(INCS) $< -o $@
 
+# Self-contained non-RDC fast kernels (no cross-TU device calls): compiling with -rdc=false
+# avoids relocatable-device-code stack/register inflation while linking cleanly into libg0core.so.
+# array_dg_reduce_cu.cu calls basis->modal_to_quad_nodal (a device function pointer owned by another
+# translation unit), so it must stay on the -rdc=true generic rule.
+ifdef USING_NVCC
+NVCC_NORDC_FLAGS = $(filter-out -dc -rdc=true,$(NVCC_FLAGS)) -rdc=false
+../$(BUILD_DIR)/core/zero/dg_interpolate_p1_cu.cu.o ../$(BUILD_DIR)/core/zero/dg_lowpass_filter_cu.cu.o \
+  ../$(BUILD_DIR)/core/zero/array_reduce_cu.cu.o ../$(BUILD_DIR)/core/zero/dg_bin_ops_fast_cu.cu.o : \
+  ../$(BUILD_DIR)/core/zero/%.cu.o : zero/%.cu
+	$(MKDIR_P) $(dir $@)
+	$(CC) -c $(CFLAGS) $(NVCC_NORDC_FLAGS) $(INCS) $< -o $@
+endif
+
 # Build commands for CUDA source                                                                                                                                                     
 ../$(BUILD_DIR)/core/%.cu.o: %.cu
 	$(MKDIR_P) $(dir $@)
@@ -83,6 +96,9 @@ all: $(LLIB) ## Build all targets
 $(UNITS): ../${BUILD_DIR}/core/unit/%: unit/%.c $(LLIB) $(SLLIB)
 	$(MKDIR_P) ../${BUILD_DIR}/core/unit
 	${CC} ${CFLAGS} ${LDFLAGS} -o $@ $< -I. $(INCS) ${EXEC_LIB_DIRS} ${EXEC_LIBS}
+
+# Unit tests that include a shared header: DEPS tracks only the library objects, so the header is a prerequisite here.
+../${BUILD_DIR}/core/unit/ctest_gpu_arch ../${BUILD_DIR}/core/unit/ctest_dg_bin_ops: unit/gkyl_unit_exit_child_priv.h
 
 # MPI unit tests
 $(MPI_UNITS): ../${BUILD_DIR}/core/unit/%: unit/%.c $(LLIB) $(SLLIB)

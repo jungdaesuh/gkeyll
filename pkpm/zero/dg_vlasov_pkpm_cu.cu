@@ -122,7 +122,7 @@ gkyl_dg_vlasov_pkpm_cu_dev_new(
 )
 {
   struct dg_vlasov_pkpm *vlasov_pkpm =
-    (struct dg_vlasov_pkpm *)gkyl_malloc(sizeof(struct dg_vlasov_pkpm));
+    (struct dg_vlasov_pkpm *)gkyl_calloc(1, sizeof(struct dg_vlasov_pkpm));
 
   int cdim = cbasis->ndim, pdim = pbasis->ndim;
   int poly_order = cbasis->poly_order;

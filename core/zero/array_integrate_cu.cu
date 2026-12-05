@@ -100,10 +100,6 @@ array_integrate_blockRedAtomic_cub(
   // Allocate temporary storage in shared memory.
   __shared__ typename BlockReduceT::TempStorage temp;
 
-  int idx[GKYL_MAX_DIM];
-  gkyl_sub_range_inv_idx(&range, linc, idx);
-  long start = gkyl_range_idx(&range, idx);
-
   double outLocal[10]; // Set to max of 10 (e.g. heat flux tensor).
   for (unsigned int k = 0; k < up->num_comp; ++k) {
     outLocal[k] = 0.0;
@@ -111,6 +107,9 @@ array_integrate_blockRedAtomic_cub(
 
   // Integrate in this cell
   if (linc < range.volume) {
+    int idx[GKYL_MAX_DIM];
+    gkyl_sub_range_inv_idx(&range, linc, idx);
+    long start = gkyl_range_idx(&range, idx);
     const double *fptr = (const double *)gkyl_array_cfetch(inp, start);
 
     const double *wptr = 0;
@@ -138,6 +137,9 @@ array_integrate_blockRedAtomic_cub(
     );
     if (threadIdx.x == 0) {
       atomicAdd(&out[k], bResult);
+    }
+    if (k + 1 < up->num_comp) {
+      __syncthreads();
     }
   }
 }

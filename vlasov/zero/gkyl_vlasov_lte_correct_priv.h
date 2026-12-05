@@ -35,6 +35,7 @@ struct gkyl_vlasov_lte_correct {
 
   struct gkyl_vlasov_lte_moments *moments_up;
   struct gkyl_vlasov_lte_proj_on_basis *proj_lte;
+  bool owns_proj_lte; // false if proj_lte was borrowed from the caller
 
   double *error; // Maximum error of each moment over the cells being corrected.
   double eps; // tolerance for the iterator

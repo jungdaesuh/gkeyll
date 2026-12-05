@@ -35,6 +35,8 @@ struct gkyl_dg_interpolate_kernels {
 // Primary struct in this updater.
 struct gkyl_dg_interpolate {
   int ndim; // Phase space dimensionality of the fields.
+  int cdim; // Configuration space dimensionality of the fields.
+  struct gkyl_basis basis; // DG basis of the fields.
   bool use_gpu; // Whether to use the GPU.
   int num_interp_dirs; // Number of directions to interpolate in.
   int interp_dirs[GKYL_MAX_DIM]; // Directions to interpolate in.
@@ -49,6 +51,23 @@ struct gkyl_dg_interpolate {
   int *offset_upper; // Upper index of the offset in each direction for each stencil.
   struct gkyl_dg_interpolate_kernels *kernels;
 };
+
+static inline bool
+dg_interp_is_direct_p1(int cdim, struct gkyl_basis basis, int dir)
+{
+  if (basis.poly_order != 1 || dir < 0 || dir >= basis.ndim) {
+    return false;
+  }
+  int vdim = basis.ndim - cdim;
+  if (vdim == 0) {
+    return basis.b_type == GKYL_BASIS_MODAL_SERENDIPITY && basis.ndim >= 1 && basis.ndim <= 3;
+  }
+  if (basis.b_type == GKYL_BASIS_MODAL_GKHYBRID) {
+    return (cdim == 1 && (basis.ndim == 2 || basis.ndim == 3)) || (cdim == 2 && basis.ndim == 4) ||
+           (cdim == 3 && basis.ndim == 5);
+  }
+  return false;
+}
 
 // Serendipity  kernels.
 GKYL_CU_D static const dg_interp_kern_p_list dg_interp_kern_list_ser[] = {
@@ -260,6 +279,12 @@ void gkyl_dg_interpolate_advance_1x_cu(
   gkyl_dg_interpolate *up, const struct gkyl_range *phase_rng_do,
   const struct gkyl_range *phase_rng_tar, const struct gkyl_array *GKYL_RESTRICT fdo,
   struct gkyl_array *GKYL_RESTRICT ftar
+);
+
+void gkyl_dg_interpolate_advance_1x_p1_cu(
+  int cdim, int ndim, int dir, double lo_dir, double dx_do, double dx_tar, int n_do, int n_tar,
+  const struct gkyl_range *phase_rng_do, const struct gkyl_range *phase_rng_tar,
+  const struct gkyl_array *GKYL_RESTRICT fdo, struct gkyl_array *GKYL_RESTRICT ftar
 );
 #endif
 

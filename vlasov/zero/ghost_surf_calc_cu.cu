@@ -22,8 +22,8 @@ gkyl_ghost_surf_calc_advance_cu_ker(
   double xcg[GKYL_MAX_DIM], xcs[GKYL_MAX_DIM];
   int idxg[GKYL_MAX_DIM], idxs[GKYL_MAX_DIM];
 
-  for (unsigned long tid = threadIdx.x + blockIdx.x * blockDim.x; tid < edge_rng.volume;
-       tid += blockDim.x * gridDim.x) {
+  for (unsigned long tid = (unsigned long)threadIdx.x + (unsigned long)blockIdx.x * (unsigned long)blockDim.x; tid < edge_rng.volume;
+       tid += (unsigned long)blockDim.x * (unsigned long)gridDim.x) {
     gkyl_sub_range_inv_idx(&edge_rng, tid, idxg);
     gkyl_copy_int_arr(edge_rng.ndim, idxg, idxs);
     idxs[dir] -= edge;
@@ -50,6 +50,10 @@ gkyl_ghost_surf_calc_advance_cu(
   const struct gkyl_array *fIn, struct gkyl_array *rhs
 )
 {
+  if (gkyl_ghost_surf_calc_try_fast_cu(gcalc, phase_rng, fIn, rhs)) {
+    return;
+  }
+
   struct gkyl_range edge_rng;
   int nblocks, nthreads;
   int edge;

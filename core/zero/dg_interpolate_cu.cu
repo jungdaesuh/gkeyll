@@ -91,6 +91,16 @@ gkyl_dg_interpolate_advance_1x_cu(
   const struct gkyl_array *GKYL_RESTRICT fdo, struct gkyl_array *GKYL_RESTRICT ftar
 )
 {
+  if (dg_interp_is_direct_p1(up->cdim, up->basis, up->dir)) {
+    int dir = up->dir;
+    gkyl_dg_interpolate_advance_1x_p1_cu(
+      up->cdim, up->basis.ndim, dir, up->grid_do.lower[dir], up->grid_do.dx[dir],
+      up->grid_tar.dx[dir], up->grid_do.cells[dir], up->grid_tar.cells[dir], range_do, range_tar,
+      fdo, ftar
+    );
+    return;
+  }
+
   gkyl_array_clear_range(ftar, 0.0, range_tar);
 
   int nblocks = range_do->nblocks, nthreads = range_do->nthreads;

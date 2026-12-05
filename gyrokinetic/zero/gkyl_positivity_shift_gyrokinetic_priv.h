@@ -73,6 +73,9 @@ struct gkyl_positivity_shift_gyrokinetic_kernels {
 // Primary struct in this updater.
 struct gkyl_positivity_shift_gyrokinetic {
   int num_cbasis; // Number of conf-space basis monomials.
+  struct gkyl_basis cbasis; // Configuration-space basis.
+  struct gkyl_basis pbasis; // Phase-space basis.
+  enum gkyl_positivity_shift_type shift_type; // Shift algorithm variant.
   struct gkyl_rect_grid grid; // Phase-space grid.
   double mass; // Species mass.
   double *ffloor; // Minimum f to shift distribution to when it's <0.
@@ -84,6 +87,25 @@ struct gkyl_positivity_shift_gyrokinetic {
   struct gkyl_positivity_shift_gyrokinetic_kernels *kernels;
   struct gkyl_array *shiftedf; // Marks if a shift occured at a given conf-cell.
 };
+
+static inline bool
+pos_shift_gk_is_direct_p1(
+  struct gkyl_basis cbasis, struct gkyl_basis pbasis, enum gkyl_positivity_shift_type shift_type
+)
+{
+  if (shift_type != GKYL_POSITIVITY_SHIFT_TYPE_SHIFT_ONLY) {
+    return false;
+  }
+  if (cbasis.b_type != GKYL_BASIS_MODAL_SERENDIPITY || cbasis.poly_order != 1 ||
+      pbasis.poly_order != 1) {
+    return false;
+  }
+  if (pbasis.b_type != GKYL_BASIS_MODAL_GKHYBRID && pbasis.b_type != GKYL_BASIS_MODAL_SERENDIPITY) {
+    return false;
+  }
+  return (cbasis.ndim == 1 && (pbasis.ndim == 2 || pbasis.ndim == 3)) ||
+         (cbasis.ndim == 2 && pbasis.ndim == 4) || (cbasis.ndim == 3 && pbasis.ndim == 5);
+}
 
 #ifdef GKYL_HAVE_CUDA
 // Declaration of cuda device functions.

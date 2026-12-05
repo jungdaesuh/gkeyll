@@ -10,11 +10,17 @@ extern "C" {
 
 extern "C" {
 void test_cudss_simple_dev();
-void test_cudss_ops_dev();
-void test_cudss_ops_update_amat_dev();
-void test_cudss_ops_multiple_rhs_dev();
-void test_cudss_ops_update_amat_multiple_rhs_dev();
+int cu_cudss_ops(void);
+int cu_cudss_ops_update_amat(void);
+int cu_cudss_ops_multiple_rhs(void);
+int cu_cudss_ops_update_amat_multiple_rhs(void);
+int cu_cudss_ops_batch_values(int nprob, int nrhs);
 }
+
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
 
 #define checkCUDSS(call, status, msg)                                                            \
   do {                                                                                           \
@@ -219,8 +225,8 @@ test_cudss_simple_dev()
   //   printf("Example FAILED\n");
 }
 
-void
-test_cudss_ops_dev()
+int
+cu_cudss_ops(void)
 {
   int nfail = 0;
   double s, u, p, e, r, l;
@@ -300,10 +306,11 @@ test_cudss_ops_dev()
   );
 
   gkyl_culinsolver_prob_release(prob);
+  return nfail;
 }
 
-void
-test_cudss_ops_update_amat_dev()
+int
+cu_cudss_ops_update_amat(void)
 {
   int nfail = 0;
   double s, u, p, e, r, l;
@@ -445,10 +452,11 @@ test_cudss_ops_update_amat_dev()
   gkyl_free(tri_arr);
   gkyl_mat_triples_release(triRHS);
   gkyl_culinsolver_prob_release(prob);
+  return nfail;
 }
 
-void
-test_cudss_ops_multiple_rhs_dev()
+int
+cu_cudss_ops_multiple_rhs(void)
 {
   double s, u, p, e, r, l;
   int nrhs, m, n;
@@ -564,10 +572,11 @@ test_cudss_ops_multiple_rhs_dev()
   );
 
   gkyl_culinsolver_prob_release(prob);
+  return nfail;
 }
 
-void
-test_cudss_ops_update_amat_multiple_rhs_dev()
+int
+cu_cudss_ops_update_amat_multiple_rhs(void)
 {
   double s, u, p, e, r, l;
   int nrhs, m, n;
@@ -723,6 +732,210 @@ test_cudss_ops_update_amat_multiple_rhs_dev()
   gkyl_free(tri_arr);
   gkyl_mat_triples_release(triRHS);
   gkyl_culinsolver_prob_release(prob);
+  return nfail;
+}
+
+// Sparsity pattern of the 5x5 matrices of cu_cudss_ops_batch_values, in row-major order (the order
+// of the CSR nonzeros). It is the pattern of the matrix in the tests above.
+static const int cudss_test_nrow = 5;
+static const int cudss_test_nnz = 12;
+static const int cudss_test_rows[] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4};
+static const int cudss_test_cols[] = {0, 2, 3, 0, 1, 1, 2, 3, 4, 0, 1, 4};
+
+// Value of cudss_test_max_rel_diff for results that are not comparable (a nonfinite value or
+// difference, or a zero reference). It is finite and fails every tolerance check: the default build
+// compiles this file with fast math (-ffinite-math-only), under which the compiler may fold
+// isfinite() to true and a comparison with INFINITY to false, so neither can carry this result.
+static const double cudss_test_not_comparable = DBL_MAX;
+
+// True if x is finite, read from the exponent field of its bit pattern (all ones for infinities and
+// NaNs), which fast math cannot fold away.
+static bool
+cudss_test_is_finite(double x)
+{
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return ((bits >> 52) & 0x7ff) != 0x7ff;
+}
+
+// Largest |x - xref| over n values relative to the largest |xref|; cudss_test_not_comparable if a
+// value or difference is not finite or every xref is zero.
+static double
+cudss_test_max_rel_diff(long n, const double *x, const double *xref)
+{
+  double max_diff = 0.0, max_ref = 0.0;
+  for (long i = 0; i < n; i++) {
+    double diff = x[i] - xref[i];
+    if (!(cudss_test_is_finite(x[i]) && cudss_test_is_finite(xref[i]) && cudss_test_is_finite(diff)
+        )) {
+      return cudss_test_not_comparable;
+    }
+    max_diff = fmax(max_diff, fabs(diff));
+    max_ref = fmax(max_ref, fabs(xref[i]));
+  }
+  return max_ref > 0.0 ? max_diff / max_ref : cudss_test_not_comparable;
+}
+
+// Nonzero e of problem k in version v (0 at setup, 1 and 2 after each refactorization). The matrices
+// are diagonally dominant (well conditioned, no pivoting needed), and no matrix is a multiple or a
+// permutation of another problem's or version's: the diagonal grows additively with k and v, the
+// off-diagonal entries multiplicatively and with alternating signs.
+static double
+cudss_test_aval(int k, int e, int v)
+{
+  if (cudss_test_rows[e] == cudss_test_cols[e]) {
+    return 8.0 + 3.0 * k + e + 2.5 * v;
+  }
+  double sign = (e + k + v) % 2 == 0 ? 1.0 : -1.0;
+  return sign * (1.0 + 0.31 * e) * (1.0 + 0.5 * k + 0.2 * v * (e % 3));
+}
+
+// Entry r of RHS column j of problem k: different for every problem and column, and no column is a
+// multiple of another.
+static double
+cudss_test_bval(int k, int j, int r)
+{
+  return 1.0 + 0.5 * r * (j + 1) - 0.25 * k * (r - 2) * (r - 2) + 0.1 * (j + 1) * (k + 1);
+}
+
+// Solve the dense n x n system a x = b in place (a row-major, overwritten; b overwritten by x) by
+// Gaussian elimination with partial pivoting: the host reference for the device solves.
+static void
+cudss_test_dense_solve(int n, double *a, double *b)
+{
+  for (int k = 0; k < n; k++) {
+    int piv = k;
+    for (int i = k + 1; i < n; i++) {
+      if (fabs(a[i * n + k]) > fabs(a[piv * n + k])) {
+        piv = i;
+      }
+    }
+    for (int j = 0; j < n; j++) {
+      double tmp = a[k * n + j];
+      a[k * n + j] = a[piv * n + j];
+      a[piv * n + j] = tmp;
+    }
+    double tmp = b[k];
+    b[k] = b[piv];
+    b[piv] = tmp;
+    for (int i = k + 1; i < n; i++) {
+      double fac = a[i * n + k] / a[k * n + k];
+      for (int j = k; j < n; j++) {
+        a[i * n + j] -= fac * a[k * n + j];
+      }
+      b[i] -= fac * b[k];
+    }
+  }
+  for (int k = n - 1; k >= 0; k--) {
+    double sum = b[k];
+    for (int j = k + 1; j < n; j++) {
+      sum -= a[k * n + j] * b[j];
+    }
+    b[k] = sum / a[k * n + k];
+  }
+}
+
+// Solve nprob problems whose matrices differ, each with nrhs different RHS columns, and compare the
+// solution of every system (problem k, column j) with a host dense solve. Then change the values of
+// every problem twice and check again: version 1 through the path the apps use (write the problems'
+// CSR values on the device, then gkyl_culinsolver_amat_update with that pointer), version 2 through
+// gkyl_culinsolver_amat_update_from_triples. A system's solution taken from another problem's
+// matrix, another column's RHS, or stale values differs from the reference by O(0.1) relative, far
+// above the tolerance. Returns the number of (version, problem, column) solutions that fail.
+int
+cu_cudss_ops_batch_values(int nprob, int nrhs)
+{
+  const int m = cudss_test_nrow, nnz = cudss_test_nnz, nver = 3;
+  const double tol = 1e-12; // Relative; the matrices' condition numbers are below 10.
+
+  struct gkyl_mat_triples **tri_arr =
+    (struct gkyl_mat_triples **)gkyl_malloc(nprob * sizeof(struct gkyl_mat_triples *));
+  for (int k = 0; k < nprob; k++) {
+    tri_arr[k] = gkyl_mat_triples_new(m, m);
+    gkyl_mat_triples_set_rowmaj_order(tri_arr[k]);
+    for (int e = 0; e < nnz; e++) {
+      gkyl_mat_triples_insert(
+        tri_arr[k], cudss_test_rows[e], cudss_test_cols[e], cudss_test_aval(k, e, 0)
+      );
+    }
+  }
+
+  gkyl_culinsolver_prob *prob = gkyl_culinsolver_prob_new(nprob, m, m, nrhs);
+  gkyl_culinsolver_amat_from_triples(prob, tri_arr);
+
+  // RHS matrix: column k*nrhs+j is column j of problem k.
+  gkyl_mat_triples *tri_rhs = gkyl_mat_triples_new(m, nprob * nrhs);
+  for (int k = 0; k < nprob; k++) {
+    for (int j = 0; j < nrhs; j++) {
+      for (int r = 0; r < m; r++) {
+        gkyl_mat_triples_insert(tri_rhs, r, k * nrhs + j, cudss_test_bval(k, j, r));
+      }
+    }
+  }
+
+  double *csr_val_ho = (double *)gkyl_malloc(nprob * nnz * sizeof(double));
+  int nfail = 0;
+  for (int v = 0; v < nver; v++) {
+    if (v == 1) {
+      // As fem_poisson_perp_update_lhs does: overwrite the problems' CSR values on the device and
+      // refactorize from that pointer.
+      for (int k = 0; k < nprob; k++) {
+        for (int e = 0; e < nnz; e++) {
+          csr_val_ho[k * nnz + e] = cudss_test_aval(k, e, v);
+        }
+      }
+      double *csr_val_cu = gkyl_culinsolver_get_csr_values_ptr(prob, 0);
+      gkyl_cu_memcpy(csr_val_cu, csr_val_ho, nprob * nnz * sizeof(double), GKYL_CU_MEMCPY_H2D);
+      gkyl_culinsolver_amat_update(prob, csr_val_cu);
+    } else if (v == 2) {
+      for (int k = 0; k < nprob; k++) {
+        for (int e = 0; e < nnz; e++) {
+          gkyl_mat_triples_insert(
+            tri_arr[k], cudss_test_rows[e], cudss_test_cols[e], cudss_test_aval(k, e, v)
+          );
+        }
+      }
+      gkyl_culinsolver_amat_update_from_triples(prob, tri_arr);
+    }
+
+    gkyl_culinsolver_brhs_from_triples(prob, tri_rhs);
+    gkyl_culinsolver_solve(prob);
+    gkyl_culinsolver_finish_host(prob);
+
+    for (int k = 0; k < nprob; k++) {
+      for (int j = 0; j < nrhs; j++) {
+        double a[cudss_test_nrow * cudss_test_nrow] = {0.0};
+        double xref[cudss_test_nrow], x[cudss_test_nrow];
+        for (int e = 0; e < nnz; e++) {
+          a[cudss_test_rows[e] * m + cudss_test_cols[e]] = cudss_test_aval(k, e, v);
+        }
+        for (int r = 0; r < m; r++) {
+          xref[r] = cudss_test_bval(k, j, r);
+          x[r] = gkyl_culinsolver_get_sol_lin(prob, (long)(k * nrhs + j) * m + r);
+        }
+        cudss_test_dense_solve(m, a, xref);
+
+        double rel = cudss_test_max_rel_diff(m, x, xref);
+        if (!(rel <= tol)) {
+          nfail += 1;
+          printf(
+            "cu_cudss_ops_batch_values(nprob=%d, nrhs=%d): version %d, problem %d, column %d: "
+            "relative difference from the host solve %.3e > %.0e\n",
+            nprob, nrhs, v, k, j, rel, tol
+          );
+        }
+      }
+    }
+  }
+
+  gkyl_free(csr_val_ho);
+  gkyl_mat_triples_release(tri_rhs);
+  for (int k = 0; k < nprob; k++) {
+    gkyl_mat_triples_release(tri_arr[k]);
+  }
+  gkyl_free(tri_arr);
+  gkyl_culinsolver_prob_release(prob);
+  return nfail;
 }
 
 // End ifdef GKYL_HAVE_CUDSS statement.

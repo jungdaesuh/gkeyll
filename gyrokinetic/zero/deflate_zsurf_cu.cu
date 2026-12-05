@@ -46,6 +46,45 @@ gkyl_deflate_zsurf_advance_cu_kernel(
   }
 }
 
+template <int CDIM, int EDGE>
+__global__ static void
+gkyl_deflate_zsurf_advance_p1_cu_kernel(
+  int num_basis, int num_deflated_basis, int zidx, struct gkyl_range range,
+  struct gkyl_range deflated_range, const struct gkyl_array *field,
+  struct gkyl_array *deflated_field, int ncomp
+)
+{
+  int idx[GKYL_MAX_DIM];
+  int do_idx[3];
+  for (unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x; linc1 < deflated_range.volume;
+       linc1 += gridDim.x * blockDim.x) {
+    gkyl_sub_range_inv_idx(&deflated_range, linc1, idx);
+
+    for (int i = 0; i < CDIM - 1; i++) {
+      do_idx[i] = idx[i];
+    }
+    do_idx[CDIM - 1] = zidx;
+    long linc = gkyl_range_idx(&range, do_idx);
+    const double *fld = (const double *)gkyl_array_cfetch(field, linc);
+
+    long linc_deflated = gkyl_range_idx(&deflated_range, idx);
+    double *fld_deflated = (double *)gkyl_array_fetch(deflated_field, linc_deflated);
+    for (int c = 0; c < ncomp; c++) {
+      const double *src = &fld[c * num_basis];
+      double *dst = &fld_deflated[c * num_deflated_basis];
+      if constexpr (CDIM == 2 && EDGE == 0) {
+        deflate_surfy_lower_2x_ser_p1(src, dst);
+      } else if constexpr (CDIM == 2 && EDGE == 1) {
+        deflate_surfy_upper_2x_ser_p1(src, dst);
+      } else if constexpr (CDIM == 3 && EDGE == 0) {
+        deflate_surfz_lower_3x_ser_p1(src, dst);
+      } else {
+        deflate_surfz_upper_3x_ser_p1(src, dst);
+      }
+    }
+  }
+}
+
 // Host-side wrapper for deflating 2d (x,z) modal expansion to a 1d (x) modal expansion
 void
 gkyl_deflate_zsurf_advance_cu(
@@ -56,6 +95,35 @@ gkyl_deflate_zsurf_advance_cu(
 {
   int nblocks = deflated_range->nblocks;
   int nthreads = deflated_range->nthreads;
+  if (deflate_zsurf_is_direct_p1(up->b_type, up->cdim, up->edge, up->poly_order)) {
+    if (up->cdim == 2) {
+      if (up->edge == 0) {
+        gkyl_deflate_zsurf_advance_p1_cu_kernel<2, 0><<<nblocks, nthreads>>>(
+          up->num_basis, up->num_deflated_basis, zidx, *range, *deflated_range, field->on_dev,
+          deflated_field->on_dev, ncomp
+        );
+      } else {
+        gkyl_deflate_zsurf_advance_p1_cu_kernel<2, 1><<<nblocks, nthreads>>>(
+          up->num_basis, up->num_deflated_basis, zidx, *range, *deflated_range, field->on_dev,
+          deflated_field->on_dev, ncomp
+        );
+      }
+      return;
+    } else {
+      if (up->edge == 0) {
+        gkyl_deflate_zsurf_advance_p1_cu_kernel<3, 0><<<nblocks, nthreads>>>(
+          up->num_basis, up->num_deflated_basis, zidx, *range, *deflated_range, field->on_dev,
+          deflated_field->on_dev, ncomp
+        );
+      } else {
+        gkyl_deflate_zsurf_advance_p1_cu_kernel<3, 1><<<nblocks, nthreads>>>(
+          up->num_basis, up->num_deflated_basis, zidx, *range, *deflated_range, field->on_dev,
+          deflated_field->on_dev, ncomp
+        );
+      }
+      return;
+    }
+  }
   gkyl_deflate_zsurf_advance_cu_kernel<<<nblocks, nthreads>>>(
     up->on_dev, zidx, *range, *deflated_range, field->on_dev, deflated_field->on_dev, ncomp
   );
@@ -82,6 +150,10 @@ gkyl_deflate_zsurf_cu_dev_new(
   up->num_basis = cbasis->num_basis;
   up->num_deflated_basis = deflated_cbasis->num_basis;
   up->cdim = cbasis->ndim;
+  up->b_type = cbasis->b_type;
+  up->poly_order = cbasis->poly_order;
+  up->edge = edge;
+  up->kernel = NULL;
   up->use_gpu = true;
 
   int poly_order = cbasis->poly_order;
@@ -89,6 +161,11 @@ gkyl_deflate_zsurf_cu_dev_new(
 
   up->flags = 0;
   GKYL_SET_CU_ALLOC(up->flags);
+
+  if (deflate_zsurf_is_direct_p1(b_type, up->cdim, edge, poly_order)) {
+    up->on_dev = NULL;
+    return up;
+  }
 
   struct gkyl_deflate_zsurf *up_cu = (struct gkyl_deflate_zsurf *)gkyl_cu_malloc(sizeof(*up_cu));
   gkyl_cu_memcpy(up_cu, up, sizeof(gkyl_deflate_zsurf), GKYL_CU_MEMCPY_H2D);
