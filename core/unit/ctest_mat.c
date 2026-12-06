@@ -4,6 +4,13 @@
 #include <gkyl_mat_priv.h>
 #include <gkyl_util.h>
 
+#include <math.h>
+#include <string.h>
+
+#ifdef GKYL_HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
+
 void
 test_mat_base_ho()
 {
@@ -72,6 +79,33 @@ test_mat_base_ho()
 
   gkyl_mat_release(m);
   gkyl_mat_release(m2);
+}
+
+// A clone is a host matrix like one from gkyl_mat_new (no flags, on_dev a self-reference, one
+// reference), independent of its source: releasing the source, then the clone, frees both once.
+void
+test_mat_clone_ho()
+{
+  struct gkyl_mat *src = gkyl_mat_new(3, 2, 0.0);
+  for (size_t j = 0; j < src->nc; ++j) {
+    for (size_t i = 0; i < src->nr; ++i) {
+      gkyl_mat_set(src, i, j, 1.5 + i + 10.0 * j);
+    }
+  }
+  struct gkyl_mat *clone = gkyl_mat_clone(src);
+  gkyl_mat_release(src);
+
+  TEST_CHECK(clone->nr == 3 && clone->nc == 2);
+  TEST_CHECK(clone->flags == 0);
+  TEST_CHECK(clone->on_dev == clone);
+  TEST_CHECK(clone->ref_count.count == 1);
+  TEST_CHECK(clone->ref_count.free != 0);
+  for (size_t j = 0; j < clone->nc; ++j) {
+    for (size_t i = 0; i < clone->nr; ++i) {
+      TEST_CHECK(gkyl_mat_get(clone, i, j) == 1.5 + i + 10.0 * j);
+    }
+  }
+  gkyl_mat_release(clone);
 }
 
 void
@@ -1107,8 +1141,237 @@ test_nmat_new()
   gkyl_nmat_release(nm);
 }
 
+// Fill a matrix with non-integer entries spanning several decades, so that a different summation
+// order in a matrix product shows up in the last bits.
+static void
+ctest_mat_fill(struct gkyl_mat *mat, double seed)
+{
+  for (size_t j = 0; j < mat->nc; ++j) {
+    for (size_t i = 0; i < mat->nr; ++i) {
+      gkyl_mat_set(
+        mat, i, j, sin(seed + 0.37 * i + 1.13 * j) * pow(10.0, (double)((i + j) % 5) - 2.0)
+      );
+    }
+  }
+}
+
+void
+test_mat_mm_pa_ho()
+{
+  // The preallocated host product is the product of gkyl_mat_mm, bit for bit.
+  struct gkyl_mat *A = gkyl_mat_new(5, 7, 0.0), *B = gkyl_mat_new(7, 4, 0.0);
+  struct gkyl_mat *C_ref = gkyl_mat_new(5, 4, 0.0), *C = gkyl_mat_new(5, 4, 0.0);
+  ctest_mat_fill(A, 0.1);
+  ctest_mat_fill(B, 0.7);
+  ctest_mat_fill(C_ref, 1.3);
+  gkyl_mat_copy(C, C_ref);
+
+  gkyl_mat_mm(0.75, -0.5, GKYL_NO_TRANS, A, GKYL_NO_TRANS, B, C_ref, false);
+  gkyl_mat_mm_mem *mem = gkyl_mat_mm_mem_new(false);
+  gkyl_mat_mm_pa(mem, 0.75, -0.5, GKYL_NO_TRANS, A, GKYL_NO_TRANS, B, C);
+  gkyl_mat_mm_mem_release(mem);
+  TEST_CHECK(memcmp(C->data, C_ref->data, C->nr * C->nc * sizeof(double)) == 0);
+
+  gkyl_mat_release(A);
+  gkyl_mat_release(B);
+  gkyl_mat_release(C_ref);
+  gkyl_mat_release(C);
+}
+
+#ifdef GKYL_HAVE_CUDA
+void
+test_mat_mm_pa_dev()
+{
+  // One gkyl_mat_mm_mem (one cuBLAS handle) reused over many products gives, bit for bit, the
+  // product of gkyl_mat_mm, which creates a handle per call; every transpose combination, beta != 0.
+  const int nrep = 20;
+  const size_t nrow = 5, ncol = 4, ninner = 7;
+  enum gkyl_mat_trans trans[2] = {GKYL_NO_TRANS, GKYL_TRANS};
+  gkyl_mat_mm_mem *mem = gkyl_mat_mm_mem_new(true);
+  for (int ta = 0; ta < 2; ++ta) {
+    for (int tb = 0; tb < 2; ++tb) {
+      struct gkyl_mat *A = trans[ta] == GKYL_NO_TRANS ? gkyl_mat_new(nrow, ninner, 0.0) :
+                                                        gkyl_mat_new(ninner, nrow, 0.0);
+      struct gkyl_mat *B = trans[tb] == GKYL_NO_TRANS ? gkyl_mat_new(ninner, ncol, 0.0) :
+                                                        gkyl_mat_new(ncol, ninner, 0.0);
+      struct gkyl_mat *C0 = gkyl_mat_new(nrow, ncol, 0.0);
+      struct gkyl_mat *C_ref = gkyl_mat_new(nrow, ncol, 0.0), *C = gkyl_mat_new(nrow, ncol, 0.0);
+      ctest_mat_fill(A, 0.1 + ta);
+      ctest_mat_fill(B, 0.7 + tb);
+      ctest_mat_fill(C0, 1.3);
+
+      struct gkyl_mat *A_d = gkyl_mat_cu_dev_new(A->nr, A->nc);
+      struct gkyl_mat *B_d = gkyl_mat_cu_dev_new(B->nr, B->nc);
+      struct gkyl_mat *C_d = gkyl_mat_cu_dev_new(nrow, ncol);
+      gkyl_mat_copy(A_d, A);
+      gkyl_mat_copy(B_d, B);
+
+      gkyl_mat_copy(C_d, C0);
+      gkyl_mat_mm(0.75, -0.5, trans[ta], A_d, trans[tb], B_d, C_d, true);
+      gkyl_mat_copy(C_ref, C_d);
+
+      for (int r = 0; r < nrep; ++r) {
+        gkyl_mat_copy(C_d, C0);
+        gkyl_mat_mm_pa(mem, 0.75, -0.5, trans[ta], A_d, trans[tb], B_d, C_d);
+        gkyl_mat_copy(C, C_d);
+        TEST_CHECK(memcmp(C->data, C_ref->data, nrow * ncol * sizeof(double)) == 0);
+        TEST_MSG("transa %d transb %d repetition %d differs", ta, tb, r);
+      }
+
+      gkyl_mat_release(A);
+      gkyl_mat_release(B);
+      gkyl_mat_release(C0);
+      gkyl_mat_release(C_ref);
+      gkyl_mat_release(C);
+      gkyl_mat_release(A_d);
+      gkyl_mat_release(B_d);
+      gkyl_mat_release(C_d);
+    }
+  }
+  gkyl_mat_mm_mem_release(mem);
+}
+
+void
+test_nmat_mm_pa_dev()
+{
+  // A batch shaped like the twist-shift products (square A, many columns in B): one reused
+  // gkyl_mat_mm_mem gives the products of gkyl_nmat_mm, bit for bit.
+  const int nrep = 20;
+  const size_t num = 37, nr = 12, nc = 9;
+  struct gkyl_nmat *A = gkyl_nmat_new(num, nr, nr), *B = gkyl_nmat_new(num, nr, nc);
+  struct gkyl_nmat *C_ref = gkyl_nmat_new(num, nr, nc), *C = gkyl_nmat_new(num, nr, nc);
+  for (size_t i = 0; i < num; ++i) {
+    struct gkyl_mat Ai = gkyl_nmat_get(A, i), Bi = gkyl_nmat_get(B, i);
+    ctest_mat_fill(&Ai, 0.3 * i);
+    ctest_mat_fill(&Bi, 2.0 + 0.1 * i);
+  }
+  struct gkyl_nmat *A_d = gkyl_nmat_cu_dev_new(num, nr, nr);
+  struct gkyl_nmat *B_d = gkyl_nmat_cu_dev_new(num, nr, nc);
+  struct gkyl_nmat *C_d = gkyl_nmat_cu_dev_new(num, nr, nc);
+  gkyl_nmat_copy(A_d, A);
+  gkyl_nmat_copy(B_d, B);
+
+  gkyl_nmat_mm(1.0, 0.0, GKYL_NO_TRANS, A_d, GKYL_NO_TRANS, B_d, C_d);
+  gkyl_nmat_copy(C_ref, C_d);
+
+  gkyl_mat_mm_mem *mem = gkyl_mat_mm_mem_new(true);
+  for (int r = 0; r < nrep; ++r) {
+    gkyl_cu_memset(C_d->data, 0, num * nr * nc * sizeof(double));
+    gkyl_nmat_mm_pa(mem, 1.0, 0.0, GKYL_NO_TRANS, A_d, GKYL_NO_TRANS, B_d, C_d);
+    gkyl_nmat_copy(C, C_d);
+    TEST_CHECK(memcmp(C->data, C_ref->data, num * nr * nc * sizeof(double)) == 0);
+    TEST_MSG("repetition %d differs", r);
+  }
+  gkyl_mat_mm_mem_release(mem);
+
+  gkyl_nmat_release(A);
+  gkyl_nmat_release(B);
+  gkyl_nmat_release(C_ref);
+  gkyl_nmat_release(C);
+  gkyl_nmat_release(A_d);
+  gkyl_nmat_release(B_d);
+  gkyl_nmat_release(C_d);
+}
+
+void
+test_mat_mm_mem_release_dev()
+{
+  // gkyl_mat_mm_mem_release returns the device memory of the cuBLAS handle: 64 cycles of
+  // new, multiply and release leave the free device memory where one warm-up cycle left it
+  // (a handle that is not destroyed keeps its workspace, several MiB each).
+  const int ncycle = 64;
+  struct gkyl_mat *A_d = gkyl_mat_cu_dev_new(8, 8), *C_d = gkyl_mat_cu_dev_new(8, 8);
+  gkyl_cu_memset(A_d->data, 0, 64 * sizeof(double));
+
+  gkyl_mat_mm_mem *mem = gkyl_mat_mm_mem_new(true);
+  gkyl_mat_mm_pa(mem, 1.0, 0.0, GKYL_NO_TRANS, A_d, GKYL_NO_TRANS, A_d, C_d);
+  gkyl_mat_mm_mem_release(mem);
+  cudaDeviceSynchronize();
+  size_t free_before = 0, free_after = 0, total = 0;
+  cudaMemGetInfo(&free_before, &total);
+
+  for (int c = 0; c < ncycle; ++c) {
+    mem = gkyl_mat_mm_mem_new(true);
+    gkyl_mat_mm_pa(mem, 1.0, 0.0, GKYL_NO_TRANS, A_d, GKYL_NO_TRANS, A_d, C_d);
+    gkyl_mat_mm_mem_release(mem);
+  }
+  cudaDeviceSynchronize();
+  cudaMemGetInfo(&free_after, &total);
+
+  long lost = (long)free_before - (long)free_after;
+  TEST_CHECK(lost < 4L * 1024 * 1024);
+  TEST_MSG("device memory lost over %d cycles: %ld bytes", ncycle, lost);
+
+  gkyl_mat_release(A_d);
+  gkyl_mat_release(C_d);
+}
+
+void
+test_mat_mm_mem_acquire_dev()
+{
+  // Shared refcounted gkyl_mat_mm_mem survives releasing the original owner while an acquired
+  // reference is live, produces bit-for-bit identical multiplies, and frees cleanly on last release.
+  struct gkyl_mat *A = gkyl_mat_new(4, 5, 0.0), *B = gkyl_mat_new(5, 3, 0.0);
+  struct gkyl_mat *C_ref = gkyl_mat_new(4, 3, 0.0), *C = gkyl_mat_new(4, 3, 0.0);
+  ctest_mat_fill(A, 0.2);
+  ctest_mat_fill(B, 0.9);
+  struct gkyl_mat *A_d = gkyl_mat_cu_dev_new(4, 5);
+  struct gkyl_mat *B_d = gkyl_mat_cu_dev_new(5, 3);
+  struct gkyl_mat *C_d = gkyl_mat_cu_dev_new(4, 3);
+  gkyl_mat_copy(A_d, A);
+  gkyl_mat_copy(B_d, B);
+
+  gkyl_mat_mm(1.0, 0.0, GKYL_NO_TRANS, A_d, GKYL_NO_TRANS, B_d, C_d, true);
+  gkyl_mat_copy(C_ref, C_d);
+
+  gkyl_mat_mm_mem *mem0 = gkyl_mat_mm_mem_new(true);
+  gkyl_mat_mm_mem *mem1 = gkyl_mat_mm_mem_acquire(mem0);
+  gkyl_mat_mm_mem_release(mem0);
+  gkyl_cu_memset(C_d->data, 0, C_d->nr * C_d->nc * sizeof(double));
+  gkyl_mat_mm_pa(mem1, 1.0, 0.0, GKYL_NO_TRANS, A_d, GKYL_NO_TRANS, B_d, C_d);
+  gkyl_mat_copy(C, C_d);
+  TEST_CHECK(memcmp(C->data, C_ref->data, C->nr * C->nc * sizeof(double)) == 0);
+
+  gkyl_mat_mm_mem_release(mem1);
+  gkyl_mat_mm_mem_release(NULL);
+
+  gkyl_mat_release(A);
+  gkyl_mat_release(B);
+  gkyl_mat_release(C_ref);
+  gkyl_mat_release(C);
+  gkyl_mat_release(A_d);
+  gkyl_mat_release(B_d);
+  gkyl_mat_release(C_d);
+}
+#endif
+
+void
+test_mat_mm_mem_acquire_ho()
+{
+  struct gkyl_mat *A = gkyl_mat_new(4, 5, 0.0), *B = gkyl_mat_new(5, 3, 0.0);
+  struct gkyl_mat *C_ref = gkyl_mat_new(4, 3, 0.0), *C = gkyl_mat_new(4, 3, 0.0);
+  ctest_mat_fill(A, 0.2);
+  ctest_mat_fill(B, 0.9);
+  gkyl_mat_mm(1.0, 0.0, GKYL_NO_TRANS, A, GKYL_NO_TRANS, B, C_ref, false);
+
+  gkyl_mat_mm_mem *mem0 = gkyl_mat_mm_mem_new(false);
+  gkyl_mat_mm_mem *mem1 = gkyl_mat_mm_mem_acquire(mem0);
+  gkyl_mat_mm_mem_release(mem0);
+  gkyl_mat_mm_pa(mem1, 1.0, 0.0, GKYL_NO_TRANS, A, GKYL_NO_TRANS, B, C);
+  TEST_CHECK(memcmp(C->data, C_ref->data, C->nr * C->nc * sizeof(double)) == 0);
+
+  gkyl_mat_mm_mem_release(mem1);
+  gkyl_mat_mm_mem_release(NULL);
+
+  gkyl_mat_release(A);
+  gkyl_mat_release(B);
+  gkyl_mat_release(C_ref);
+  gkyl_mat_release(C);
+}
+
 TEST_LIST = {
   {"mat_base_ho", test_mat_base_ho},
+  {"mat_clone_ho", test_mat_clone_ho},
   {"mat_new_set_get", test_mat_new_set_get},
   {"mat_clear", test_mat_clear},
   {"mat_diag", test_mat_diag},
@@ -1125,6 +1388,8 @@ TEST_LIST = {
   {"nmat_mv_ho", test_nmat_mv_ho},
   {"nmat_mm_ho", test_nmat_mm_ho},
   {"mat_mm_arrays_ho", test_mat_mm_arrays_ho},
+  {"mat_mm_pa_ho", test_mat_mm_pa_ho},
+  {"mat_mm_mem_acquire_ho", test_mat_mm_mem_acquire_ho},
 #ifdef GKYL_HAVE_CUDA
   {"nmat_base_dev", test_nmat_base_dev},
   {"nmat_linsolve_dev", test_nmat_linsolve_dev},
@@ -1133,6 +1398,10 @@ TEST_LIST = {
   {"mat_mm_dev", test_mat_mm_dev},
   {"nmat_mm_dev", test_nmat_mm_dev},
   {"mat_mm_arrays_dev", test_mat_mm_arrays_dev},
+  {"mat_mm_pa_dev", test_mat_mm_pa_dev},
+  {"nmat_mm_pa_dev", test_nmat_mm_pa_dev},
+  {"mat_mm_mem_release_dev", test_mat_mm_mem_release_dev},
+  {"mat_mm_mem_acquire_dev", test_mat_mm_mem_acquire_dev},
 #endif
   {NULL, NULL}
 };

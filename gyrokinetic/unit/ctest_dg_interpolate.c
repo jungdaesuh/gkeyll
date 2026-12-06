@@ -17,6 +17,9 @@
 #include <gkyl_util.h>
 #include <gkyl_array_rio.h>
 #include <acutest.h>
+#ifdef GKYL_HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
 
 // Allocate array (filled with zeros).
 static struct gkyl_array *
@@ -2705,6 +2708,123 @@ test_dg_interpolate_3x2v_gk_dev()
 {
   test_3x2v_gk_hodev(true);
 }
+
+static void
+check_interp_p1_parity_case(int cdim, int vdim, const int *cells_do, const int *cells_tar)
+{
+  int ndim = cdim + vdim;
+  double lower[GKYL_MAX_DIM], upper[GKYL_MAX_DIM];
+  int ghost[GKYL_MAX_DIM];
+  for (int d = 0; d < ndim; ++d) {
+    lower[d] = (d >= cdim && d == cdim) ? -4.0 : 0.0;
+    upper[d] = (d >= cdim && d == cdim) ? 4.0 : (d >= cdim ? 6.0 : 1.0 + 0.25 * d);
+    ghost[d] = d < cdim ? 1 : 0;
+  }
+
+  struct gkyl_rect_grid grid_do, grid_tar;
+  gkyl_rect_grid_init(&grid_do, ndim, lower, upper, cells_do);
+  gkyl_rect_grid_init(&grid_tar, ndim, lower, upper, cells_tar);
+
+  struct gkyl_basis basis;
+  if (vdim == 0) {
+    gkyl_cart_modal_serendip(&basis, ndim, 1);
+  } else {
+    gkyl_cart_modal_gkhybrid(&basis, cdim, vdim);
+  }
+
+  struct gkyl_range rng_do, rng_do_ext, rng_tar, rng_tar_ext;
+  gkyl_create_grid_ranges(&grid_do, ghost, &rng_do_ext, &rng_do);
+  gkyl_create_grid_ranges(&grid_tar, ghost, &rng_tar_ext, &rng_tar);
+
+  struct gkyl_array *fdo_ho = mkarr(false, basis.num_basis, rng_do_ext.volume);
+  struct gkyl_array *fdo_dev = mkarr(true, basis.num_basis, rng_do_ext.volume);
+  struct gkyl_array *ftar_ho = mkarr(false, basis.num_basis, rng_tar_ext.volume);
+  struct gkyl_array *ftar_dev = mkarr(true, basis.num_basis, rng_tar_ext.volume);
+  struct gkyl_array *ftar_cmp = mkarr(false, basis.num_basis, rng_tar_ext.volume);
+
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, &rng_do);
+  while (gkyl_range_iter_next(&iter)) {
+    long idx = gkyl_range_idx(&rng_do, iter.idx);
+    double *p = gkyl_array_fetch(fdo_ho, idx);
+    for (int k = 0; k < basis.num_basis; ++k) {
+      p[k] = sin(0.23 * idx + 0.19 * k) + 0.3 * cos(0.37 * k - 0.13 * iter.idx[0]);
+    }
+  }
+  gkyl_array_copy(fdo_dev, fdo_ho);
+
+  // Fill target arrays with non-zero sentinel to verify full overwrite without clear_range.
+  gkyl_array_clear(ftar_ho, 123.0);
+  gkyl_array_clear(ftar_dev, 123.0);
+
+  struct gkyl_dg_interpolate *up_ho =
+    gkyl_dg_interpolate_new(cdim, &basis, &grid_do, &grid_tar, &rng_do, &rng_tar, ghost, false);
+  struct gkyl_dg_interpolate *up_dev =
+    gkyl_dg_interpolate_new(cdim, &basis, &grid_do, &grid_tar, &rng_do, &rng_tar, ghost, true);
+
+  gkyl_dg_interpolate_advance(up_ho, fdo_ho, ftar_ho);
+  gkyl_dg_interpolate_advance(up_dev, fdo_dev, ftar_dev);
+  gkyl_array_copy(ftar_cmp, ftar_dev);
+
+  gkyl_range_iter_init(&iter, &rng_tar);
+  while (gkyl_range_iter_next(&iter)) {
+    long idx = gkyl_range_idx(&rng_tar, iter.idx);
+    const double *h = gkyl_array_cfetch(ftar_ho, idx);
+    const double *d = gkyl_array_cfetch(ftar_cmp, idx);
+    double cell_scale = 0.0;
+    for (int k = 0; k < basis.num_basis; ++k) {
+      cell_scale = fmax(cell_scale, fabs(h[k]));
+    }
+    double tol = 1e-12 * fmax(1.0, cell_scale);
+    for (int k = 0; k < basis.num_basis; ++k) {
+      TEST_CHECK(fabs(h[k] - d[k]) <= tol);
+      TEST_MSG(
+        "cdim=%d vdim=%d idx=%ld k=%d ho=%.15e dev=%.15e diff=%.3e", cdim, vdim, idx, k, h[k], d[k],
+        h[k] - d[k]
+      );
+    }
+  }
+
+  gkyl_dg_interpolate_release(up_dev);
+  gkyl_dg_interpolate_release(up_ho);
+  gkyl_array_release(ftar_cmp);
+  gkyl_array_release(ftar_dev);
+  gkyl_array_release(ftar_ho);
+  gkyl_array_release(fdo_dev);
+  gkyl_array_release(fdo_ho);
+}
+
+void
+test_dg_interpolate_p1_stack_dev()
+{
+  size_t stack_before = 0, stack_after = 0;
+  TEST_CHECK(cudaDeviceGetLimit(&stack_before, cudaLimitStackSize) == cudaSuccess);
+
+  // 1x/2x/3x ser p1 (refine, coarsen, non-integer ratios across all dirs).
+  check_interp_p1_parity_case(1, 0, (int[]){6}, (int[]){8});
+  check_interp_p1_parity_case(1, 0, (int[]){8}, (int[]){6});
+  check_interp_p1_parity_case(2, 0, (int[]){6, 8}, (int[]){8, 6});
+  check_interp_p1_parity_case(3, 0, (int[]){4, 6, 8}, (int[]){8, 4, 6});
+
+  // 1x1v / 1x2v / 2x2v gkhyb p1 across conf + vpar (quadratic) + mu.
+  check_interp_p1_parity_case(1, 1, (int[]){6, 6}, (int[]){8, 8});
+  check_interp_p1_parity_case(1, 1, (int[]){8, 8}, (int[]){6, 4});
+  check_interp_p1_parity_case(1, 2, (int[]){4, 6, 4}, (int[]){6, 8, 6});
+  check_interp_p1_parity_case(2, 2, (int[]){4, 6, 6, 4}, (int[]){6, 4, 4, 6});
+
+  // 3x2v gkhyb p1 across ALL 5 directions (x, y, z, vpar, mu), refine + coarsen + non-integer.
+  check_interp_p1_parity_case(3, 2, (int[]){4, 2, 2, 4, 2}, (int[]){6, 2, 2, 4, 2});
+  check_interp_p1_parity_case(3, 2, (int[]){2, 6, 2, 4, 2}, (int[]){2, 4, 2, 4, 2});
+  check_interp_p1_parity_case(3, 2, (int[]){2, 2, 4, 4, 2}, (int[]){2, 2, 8, 4, 2});
+  check_interp_p1_parity_case(3, 2, (int[]){2, 2, 2, 6, 2}, (int[]){2, 2, 2, 8, 2});
+  check_interp_p1_parity_case(3, 2, (int[]){2, 2, 2, 8, 2}, (int[]){2, 2, 2, 6, 2});
+  check_interp_p1_parity_case(3, 2, (int[]){2, 2, 2, 4, 4}, (int[]){2, 2, 2, 4, 6});
+
+  TEST_CHECK(cudaDeviceSynchronize() == cudaSuccess);
+  TEST_CHECK(cudaDeviceGetLimit(&stack_after, cudaLimitStackSize) == cudaSuccess);
+  TEST_CHECK(stack_after <= stack_before);
+  TEST_MSG("dg_interpolate p1 stack grew: before=%zu after=%zu", stack_before, stack_after);
+}
 #endif
 
 TEST_LIST = {
@@ -2725,6 +2845,7 @@ TEST_LIST = {
   {"test_dg_interpolate_1x2v_gk_dev", test_dg_interpolate_1x2v_gk_dev},
   {"test_dg_interpolate_2x2v_gk_dev", test_dg_interpolate_2x2v_gk_dev},
   {"test_dg_interpolate_3x2v_gk_dev", test_dg_interpolate_3x2v_gk_dev},
+  {"test_dg_interpolate_p1_stack_dev", test_dg_interpolate_p1_stack_dev},
 #endif
   {NULL, NULL}
 };

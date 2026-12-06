@@ -1,9 +1,16 @@
 #ifdef GKYL_HAVE_CUDSS
 
 #include <cudss.h>
+#include <limits.h>
+
+// The solves run as uniform batches (CUDSS_CONFIG_UBATCH_SIZE), added in cuDSS 0.6.0.
+#if CUDSS_VERSION < 600
+#error "Gkeyll needs cuDSS 0.6.0 or later (uniform batches, CUDSS_CONFIG_UBATCH_SIZE)."
+#endif
 
 extern "C" {
 #include <gkyl_alloc.h>
+#include <gkyl_cu_capture_check.h>
 #include <gkyl_mat_triples.h>
 #include <gkyl_array_ops.h>
 #include <gkyl_range.h>
@@ -25,6 +32,10 @@ extern "C" {
     }                                                                                            \
   } while (0);
 
+// Point cuDSS's LHS matrix object at the nonzeros of every system, given the nonzeros of every
+// problem (prob_values, on the device).
+typedef void (*cudss_ops_set_sys_values_t)(struct gkyl_culinsolver_prob *prob, double *prob_values);
+
 struct gkyl_culinsolver_prob {
   double *rhs_ho, *rhs_cu; // right-hand side vector.
   double *x_ho, *x_cu; // solution vector.
@@ -33,40 +44,123 @@ struct gkyl_culinsolver_prob {
   int nnz; // number of non-zero entries in A.
   int nrhs; // number of columns in B (B is an mrow x nrhs matrix).
 
+  // cuDSS factors and solves all problems in one call, as a uniform batch of nsys = nprob*nrhs
+  // systems that share A's sparsity pattern, one per RHS column: system i*nrhs+j is column j of
+  // problem i, so the systems' RHS and solution vectors are the problems' columns in their
+  // existing (column-major) layout, and problem i's nonzeros are replicated into its nrhs systems.
+  int nsys; // number of systems.
+
   cudaStream_t stream; // CUDA stream cuDSS runs on.
   cudssHandle_t handle; // cuDSS handle.
-  cudssConfig_t *solverConfig;
-  cudssData_t *solverData;
+  cudssConfig_t solverConfig;
+  cudssData_t solverData;
 
-  cudssMatrix_t *A; // cuDSS object holding the LHS matrix.
-  cudssMatrix_t *x, *b; // cuDSS objects holding the unknowns vector and RHS vector.
+  cudssMatrix_t A; // cuDSS object holding the LHS matrices of all systems.
+  cudssMatrix_t x, b; // cuDSS objects holding the unknowns and RHS vectors of all systems.
 
   // Arrays used to populate the LHS matrix in CSR format.
-  double *csr_val_ho;
-  double *csr_val_cu;
+  double *csr_val_ho; // Nonzeros of the nprob problems (host).
+  double *csr_val_cu; // Nonzeros of the nprob problems (device).
+  double *csr_val_sys_cu; // Nonzeros of the nsys systems (device); csr_val_cu if nrhs = 1.
   int *csr_rowptr_cu, *csr_colind_cu;
+  cudss_ops_set_sys_values_t set_sys_values;
 };
+
+// Copy the nonzeros of every problem to each of its nrhs systems.
+__global__ static void
+cudss_ops_replicate_values_cu_ker(
+  long nnz, long nrhs, long nsys_nnz, const double *prob_values, double *sys_values
+)
+{
+  for (long linc = threadIdx.x + blockIdx.x * (long)blockDim.x; linc < nsys_nnz;
+       linc += blockDim.x * (long)gridDim.x) {
+    long sys = linc / nnz;
+    sys_values[linc] = prob_values[(sys / nrhs) * nnz + (linc - sys * nnz)];
+  }
+}
+
+// One system per problem: the problems' nonzeros are the systems' nonzeros.
+static void
+cudss_ops_set_sys_values_same(struct gkyl_culinsolver_prob *prob, double *prob_values)
+{
+  cudssStatus_t status = CUDSS_STATUS_SUCCESS;
+  checkCUDSS(
+    cudssMatrixSetValues(prob->A, prob_values), status, "cudssMatrixSetValues for resetting A."
+  );
+}
+
+// Several systems per problem: replicate each problem's nonzeros into its systems.
+static void
+cudss_ops_set_sys_values_replicate(struct gkyl_culinsolver_prob *prob, double *prob_values)
+{
+  long nsys_nnz = (long)prob->nsys * (long)prob->nnz;
+  int nthreads = 256;
+  int nblocks = gkyl_cu_nblocks_capped(nsys_nnz, nthreads, 65535);
+  if (nblocks > 0) {
+    cudaStream_t act = gkyl_cu_active_stream();
+    cudaStream_t eff = act ? act : prob->stream;
+    cudss_ops_replicate_values_cu_ker<<<nblocks, nthreads, 0, eff>>>(
+      prob->nnz, prob->nrhs, nsys_nnz, prob_values, prob->csr_val_sys_cu
+    );
+    if (!act) {
+      gkyl_cu_check_capture(cudaGetLastError());
+    }
+  }
+
+  cudssStatus_t status = CUDSS_STATUS_SUCCESS;
+  checkCUDSS(
+    cudssMatrixSetValues(prob->A, prob->csr_val_sys_cu), status,
+    "cudssMatrixSetValues for resetting A."
+  );
+}
+
+// Set the systems' nonzeros from the problems' nonzeros and factorize.
+static void
+cudss_ops_factorize(struct gkyl_culinsolver_prob *prob, double *prob_values)
+{
+  if (gkyl_cu_capture_active()) {
+    gkyl_cu_capture_abort_mark();
+    return;
+  }
+  prob->set_sys_values(prob, prob_values);
+
+  cudssStatus_t status = CUDSS_STATUS_SUCCESS;
+  checkCUDSS(
+    cudssExecute(
+      prob->handle, CUDSS_PHASE_FACTORIZATION, prob->solverConfig, prob->solverData, prob->A,
+      prob->x, prob->b
+    ),
+    status, "cudssExecute for factor"
+  );
+}
 
 gkyl_culinsolver_prob *
 gkyl_culinsolver_prob_new(int nprob, int mrow, int ncol, int nrhs)
 {
+  assert(nprob > 0 && mrow > 0 && ncol > 0 && nrhs > 0);
+  size_t nsys_sz = (size_t)nprob * (size_t)nrhs;
+  assert(nsys_sz <= (size_t)INT_MAX);
+
   struct gkyl_culinsolver_prob *prob = (struct gkyl_culinsolver_prob *)gkyl_malloc(sizeof(*prob));
 
   prob->nprob = nprob;
   prob->mrow = mrow;
   prob->ncol = ncol;
   prob->nrhs = nrhs;
+  prob->nsys = (int)nsys_sz;
 
-  prob->rhs_ho = (double *)gkyl_malloc(nprob * nrhs * mrow * sizeof(double));
-  prob->rhs_cu = (double *)gkyl_cu_malloc(nprob * nrhs * mrow * sizeof(double));
-  prob->x_ho = (double *)gkyl_malloc(nprob * nrhs * mrow * sizeof(double));
-  prob->x_cu = (double *)gkyl_cu_malloc(nprob * nrhs * mrow * sizeof(double));
+  size_t total_rhs = nsys_sz * (size_t)mrow;
+  size_t rhs_bytes = total_rhs * sizeof(double);
+  prob->rhs_ho = (double *)gkyl_malloc(rhs_bytes);
+  prob->rhs_cu = (double *)gkyl_cu_malloc(rhs_bytes);
+  prob->x_ho = (double *)gkyl_malloc(rhs_bytes);
+  prob->x_cu = (double *)gkyl_cu_malloc(rhs_bytes);
 
   cudssStatus_t status = CUDSS_STATUS_SUCCESS;
 
   /* Create a CUDA stream */
   prob->stream = NULL;
-  checkCuda(cudaStreamCreate(&prob->stream));
+  gkyl_cu_check_capture(cudaStreamCreate(&prob->stream));
 
   /* Creating the cuDSS library handle */
   checkCUDSS(cudssCreate(&prob->handle), status, "cudssCreate");
@@ -75,42 +169,39 @@ gkyl_culinsolver_prob_new(int nprob, int mrow, int ncol, int nrhs)
   checkCUDSS(cudssSetStream(prob->handle, prob->stream), status, "cudssSetStream");
 
   /* Creating cuDSS solver configuration and data objects */
-  prob->solverConfig = (cudssConfig_t *)gkyl_malloc(nprob * sizeof(cudssConfig_t));
-  prob->solverData = (cudssData_t *)gkyl_malloc(nprob * sizeof(cudssData_t));
-  for (int i = 0; i < nprob; i++) {
-    checkCUDSS(cudssConfigCreate(&prob->solverConfig[i]), status, "cudssConfigCreate");
-    checkCUDSS(cudssDataCreate(prob->handle, &prob->solverData[i]), status, "cudssDataCreate");
+  checkCUDSS(cudssConfigCreate(&prob->solverConfig), status, "cudssConfigCreate");
+  checkCUDSS(cudssDataCreate(prob->handle, &prob->solverData), status, "cudssDataCreate");
+  if (prob->nsys > 1) {
+    // Factorize and solve all systems at once (must be set before the analysis).
+    int ubatch_size = prob->nsys;
+    checkCUDSS(
+      cudssConfigSet(
+        prob->solverConfig, CUDSS_CONFIG_UBATCH_SIZE, &ubatch_size, sizeof(ubatch_size)
+      ),
+      status, "cudssConfigSet for CUDSS_CONFIG_UBATCH_SIZE"
+    );
   }
 
   /* Create matrix objects for the right-hand side b and solution x (as dense matrices). */
   int64_t mrow_64 = mrow, ncol_64 = ncol;
   int ldb = ncol_64, ldx = mrow_64;
-  for (int i = 0; i < nprob * nrhs * mrow; i++) {
+  for (size_t i = 0; i < total_rhs; i++) {
     prob->rhs_ho[i] = 1.0;
   }
-  gkyl_cu_memcpy(
-    prob->rhs_cu, prob->rhs_ho, nprob * nrhs * mrow * sizeof(double), GKYL_CU_MEMCPY_H2D
+  gkyl_cu_memcpy(prob->rhs_cu, prob->rhs_ho, rhs_bytes, GKYL_CU_MEMCPY_H2D);
+  gkyl_cu_memcpy(prob->x_cu, prob->rhs_ho, rhs_bytes, GKYL_CU_MEMCPY_H2D);
+
+  checkCUDSS(
+    cudssMatrixCreateDn(&prob->b, ncol_64, 1, ldb, prob->rhs_cu, CUDA_R_64F, CUDSS_LAYOUT_COL_MAJOR),
+    status, "cudssMatrixCreateDn for b"
   );
-  gkyl_cu_memcpy(prob->x_cu, prob->rhs_ho, nprob * nrhs * mrow * sizeof(double), GKYL_CU_MEMCPY_H2D);
+  checkCUDSS(
+    cudssMatrixCreateDn(&prob->x, mrow_64, 1, ldx, prob->x_cu, CUDA_R_64F, CUDSS_LAYOUT_COL_MAJOR),
+    status, "cudssMatrixCreateDn for x"
+  );
 
-  prob->b = (cudssMatrix_t *)gkyl_malloc(nprob * sizeof(cudssMatrix_t));
-  prob->x = (cudssMatrix_t *)gkyl_malloc(nprob * sizeof(cudssMatrix_t));
-
-  for (int i = 0; i < nprob; i++) {
-    long off = i * nrhs * mrow;
-    checkCUDSS(
-      cudssMatrixCreateDn(
-        &prob->b[i], ncol_64, nrhs, ldb, prob->rhs_cu + off, CUDA_R_64F, CUDSS_LAYOUT_COL_MAJOR
-      ),
-      status, "cudssMatrixCreateDn for b"
-    );
-    checkCUDSS(
-      cudssMatrixCreateDn(
-        &prob->x[i], mrow_64, nrhs, ldx, prob->x_cu + off, CUDA_R_64F, CUDSS_LAYOUT_COL_MAJOR
-      ),
-      status, "cudssMatrixCreateDn for x"
-    );
-  }
+  prob->set_sys_values = nrhs == 1 ? cudss_ops_set_sys_values_same :
+                                     cudss_ops_set_sys_values_replicate;
 
   return prob;
 }
@@ -128,11 +219,12 @@ gkyl_culinsolver_amat_from_triples(struct gkyl_culinsolver_prob *prob, struct gk
 
   // Convert triples to CSR arrays on device.
   // Use CSR format
+  size_t csr_val_bytes = (size_t)prob->nprob * (size_t)prob->nnz * sizeof(double);
   prob->csr_val_ho =
-    (double *)gkyl_malloc(prob->nprob * prob->nnz * sizeof(double)); // non-zero matrix elements.
-  int *csr_colind = (int *)gkyl_malloc(sizeof(int) * prob->nnz); // col index of entries in csrvalA.
+    (double *)gkyl_malloc(csr_val_bytes); // non-zero matrix elements.
+  int *csr_colind = (int *)gkyl_malloc(sizeof(int) * (size_t)prob->nnz); // col index of entries in csrvalA.
   int *csr_rowptr = (int *)gkyl_malloc(
-    sizeof(int) * (prob->mrow + 1)
+    sizeof(int) * ((size_t)prob->mrow + 1)
   ); // 1st entry of each row as index in csrvalA.
 
   bool *csr_rowptr_assigned = (bool *)gkyl_malloc(sizeof(bool) * prob->mrow);
@@ -164,56 +256,53 @@ gkyl_culinsolver_amat_from_triples(struct gkyl_culinsolver_prob *prob, struct gk
 
   // Copy arrays to device.
   prob->csr_val_cu =
-    (double *)gkyl_cu_malloc(prob->nprob * prob->nnz * sizeof(double)); // Non-zero matrix elements.
+    (double *)gkyl_cu_malloc(csr_val_bytes); // Non-zero matrix elements.
+  prob->csr_val_sys_cu = prob->nrhs == 1 ?
+                           prob->csr_val_cu :
+                           (double *)gkyl_cu_malloc((size_t)prob->nsys * (size_t)prob->nnz * sizeof(double));
   prob->csr_colind_cu =
-    (int *)gkyl_cu_malloc(sizeof(int) * prob->nnz); // Col index of entries in csrvalA.
+    (int *)gkyl_cu_malloc(sizeof(int) * (size_t)prob->nnz); // Col index of entries in csrvalA.
   prob->csr_rowptr_cu = (int *)gkyl_cu_malloc(
-    sizeof(int) * (prob->mrow + 1)
+    sizeof(int) * ((size_t)prob->mrow + 1)
   ); // 1st entry of each row as index in csrvalA.
+  gkyl_cu_memcpy(prob->csr_val_cu, prob->csr_val_ho, csr_val_bytes, GKYL_CU_MEMCPY_H2D);
+  gkyl_cu_memcpy(prob->csr_colind_cu, csr_colind, sizeof(int) * (size_t)prob->nnz, GKYL_CU_MEMCPY_H2D);
   gkyl_cu_memcpy(
-    prob->csr_val_cu, prob->csr_val_ho, prob->nprob * prob->nnz * sizeof(double), GKYL_CU_MEMCPY_H2D
-  );
-  gkyl_cu_memcpy(prob->csr_colind_cu, csr_colind, sizeof(int) * prob->nnz, GKYL_CU_MEMCPY_H2D);
-  gkyl_cu_memcpy(
-    prob->csr_rowptr_cu, csr_rowptr, sizeof(int) * (prob->mrow + 1), GKYL_CU_MEMCPY_H2D
+    prob->csr_rowptr_cu, csr_rowptr, sizeof(int) * ((size_t)prob->mrow + 1), GKYL_CU_MEMCPY_H2D
   );
 
-  // Create a matrix object for the sparse input matrix.
+  // Create a matrix object for the sparse input matrices of all systems.
   cudssStatus_t status = CUDSS_STATUS_SUCCESS;
   //  cudssMatrixType_t mtype     = CUDSS_MTYPE_SPD;
   cudssMatrixType_t mtype = CUDSS_MTYPE_GENERAL;
   cudssMatrixViewType_t mview = CUDSS_MVIEW_UPPER;
   cudssIndexBase_t base = CUDSS_BASE_ZERO;
-  prob->A = (cudssMatrix_t *)gkyl_malloc(prob->nprob * sizeof(cudssMatrix_t));
-  for (int i = 0; i < prob->nprob; i++) {
-    long off = i * prob->nnz;
+  checkCUDSS(
+    cudssMatrixCreateCsr(
+      &prob->A, prob->mrow, prob->ncol, prob->nnz, prob->csr_rowptr_cu, NULL, prob->csr_colind_cu,
+      prob->csr_val_sys_cu, CUDA_R_32I, CUDA_R_64F, mtype, mview, base
+    ),
+    status, "cudssMatrixCreateCsr"
+  );
+  prob->set_sys_values(prob, prob->csr_val_cu);
 
-    checkCUDSS(
-      cudssMatrixCreateCsr(
-        &prob->A[i], prob->mrow, prob->ncol, prob->nnz, prob->csr_rowptr_cu, NULL,
-        prob->csr_colind_cu, prob->csr_val_cu + off, CUDA_R_32I, CUDA_R_64F, mtype, mview, base
-      ),
-      status, "cudssMatrixCreateCsr"
-    );
+  // Symbolic factorization.
+  checkCUDSS(
+    cudssExecute(
+      prob->handle, CUDSS_PHASE_ANALYSIS, prob->solverConfig, prob->solverData, prob->A, prob->x,
+      prob->b
+    ),
+    status, "cudssExecute for analysis"
+  );
 
-    // Symbolic factorization.
-    checkCUDSS(
-      cudssExecute(
-        prob->handle, CUDSS_PHASE_ANALYSIS, prob->solverConfig[i], prob->solverData[i], prob->A[i],
-        prob->x[i], prob->b[i]
-      ),
-      status, "cudssExecute for analysis"
-    );
-
-    // Factorization.
-    checkCUDSS(
-      cudssExecute(
-        prob->handle, CUDSS_PHASE_FACTORIZATION, prob->solverConfig[i], prob->solverData[i],
-        prob->A[i], prob->x[i], prob->b[i]
-      ),
-      status, "cudssExecute for factor"
-    );
-  }
+  // Factorization.
+  checkCUDSS(
+    cudssExecute(
+      prob->handle, CUDSS_PHASE_FACTORIZATION, prob->solverConfig, prob->solverData, prob->A,
+      prob->x, prob->b
+    ),
+    status, "cudssExecute for factor"
+  );
 
   gkyl_free(csr_colind);
   gkyl_free(csr_rowptr);
@@ -238,52 +327,17 @@ gkyl_culinsolver_amat_update_from_triples(
 
   // Copy arrays to device.
   gkyl_cu_memcpy(
-    prob->csr_val_cu, prob->csr_val_ho, prob->nprob * prob->nnz * sizeof(double), GKYL_CU_MEMCPY_H2D
+    prob->csr_val_cu, prob->csr_val_ho, (size_t)prob->nprob * (size_t)prob->nnz * sizeof(double),
+    GKYL_CU_MEMCPY_H2D
   );
 
-  for (int i = 0; i < prob->nprob; i++) {
-    long off = i * prob->nnz;
-
-    cudssStatus_t status = CUDSS_STATUS_SUCCESS;
-    // Set matrix values.
-    checkCUDSS(
-      cudssMatrixSetValues(prob->A[i], prob->csr_val_cu + off), status,
-      "cudssMatrixSetValues for resetting A."
-    );
-
-    // Factorize.
-    checkCUDSS(
-      cudssExecute(
-        prob->handle, CUDSS_PHASE_FACTORIZATION, prob->solverConfig[i], prob->solverData[i],
-        prob->A[i], prob->x[i], prob->b[i]
-      ),
-      status, "cudssExecute for factor"
-    );
-  }
+  cudss_ops_factorize(prob, prob->csr_val_cu);
 }
 
 void
 gkyl_culinsolver_amat_update(struct gkyl_culinsolver_prob *prob, double *csr_values)
 {
-  for (int i = 0; i < prob->nprob; i++) {
-    long off = i * prob->nnz;
-
-    cudssStatus_t status = CUDSS_STATUS_SUCCESS;
-    // Set matrix values.
-    checkCUDSS(
-      cudssMatrixSetValues(prob->A[i], csr_values + off), status,
-      "cudssMatrixSetValues for resetting A."
-    );
-
-    // Factorize.
-    checkCUDSS(
-      cudssExecute(
-        prob->handle, CUDSS_PHASE_FACTORIZATION, prob->solverConfig[i], prob->solverData[i],
-        prob->A[i], prob->x[i], prob->b[i]
-      ),
-      status, "cudssExecute for factor"
-    );
-  }
+  cudss_ops_factorize(prob, csr_values);
 }
 
 void
@@ -301,39 +355,45 @@ gkyl_culinsolver_brhs_from_triples(struct gkyl_culinsolver_prob *prob, gkyl_mat_
   gkyl_mat_triples_iter_release(iter);
 
   gkyl_cu_memcpy(
-    prob->rhs_cu, prob->rhs_ho, prob->nprob * prob->mrow * prob->nrhs * sizeof(double),
+    prob->rhs_cu, prob->rhs_ho,
+    (size_t)prob->nprob * (size_t)prob->mrow * (size_t)prob->nrhs * sizeof(double),
     GKYL_CU_MEMCPY_H2D
   );
 
   cudssStatus_t status = CUDSS_STATUS_SUCCESS;
-  for (size_t i = 0; i < prob->nprob; i++) {
-    long off = i * prob->mrow * prob->nrhs;
-    checkCUDSS(
-      cudssMatrixSetValues(prob->b[i], prob->rhs_cu + off), status,
-      "cudssMatrixSetValues for setting brhs_from_triples"
-    );
-  }
+  checkCUDSS(
+    cudssMatrixSetValues(prob->b, prob->rhs_cu), status,
+    "cudssMatrixSetValues for setting brhs_from_triples"
+  );
 }
 
 void
 gkyl_culinsolver_solve(struct gkyl_culinsolver_prob *prob)
 {
-  cudssStatus_t status = CUDSS_STATUS_SUCCESS;
-
-  for (size_t i = 0; i < prob->nprob; i++) {
-    checkCUDSS(
-      cudssExecute(
-        prob->handle, CUDSS_PHASE_SOLVE, prob->solverConfig[i], prob->solverData[i], prob->A[i],
-        prob->x[i], prob->b[i]
-      ),
-      status, "cudssExecute for solve"
-    );
+  // cuDSS 0.7.x internally issues cudaMalloc + host-buffer cudaMemcpyAsync inside
+  // cudssExecute(CUDSS_PHASE_SOLVE), which corrupts CUDA Graph replay if captured.
+  // Mark capture aborted cleanly so the caller transitions the slot to UNCAPTURABLE
+  // and runs cuDSS on its normal stream while pure-CUDA phases stay graphed.
+  if (gkyl_cu_capture_active()) {
+    gkyl_cu_capture_abort_mark();
+    return;
   }
+  cudssStatus_t status = CUDSS_STATUS_SUCCESS;
+  checkCUDSS(
+    cudssExecute(
+      prob->handle, CUDSS_PHASE_SOLVE, prob->solverConfig, prob->solverData, prob->A, prob->x,
+      prob->b
+    ),
+    status, "cudssExecute for solve"
+  );
 }
 
 void
 gkyl_culinsolver_sync(struct gkyl_culinsolver_prob *prob)
 {
+  if (gkyl_cu_active_stream() != 0) {
+    return;
+  }
   cudaStreamSynchronize(prob->stream);
 }
 
@@ -342,7 +402,8 @@ gkyl_culinsolver_finish_host(struct gkyl_culinsolver_prob *prob)
 {
   //cudaStreamSynchronize(prob->stream); // not needed when using blocking stream
   gkyl_cu_memcpy(
-    prob->x_ho, prob->x_cu, prob->nprob * prob->mrow * prob->nrhs * sizeof(double),
+    prob->x_ho, prob->x_cu,
+    (size_t)prob->nprob * (size_t)prob->mrow * (size_t)prob->nrhs * sizeof(double),
     GKYL_CU_MEMCPY_D2H
   );
 }
@@ -350,13 +411,18 @@ gkyl_culinsolver_finish_host(struct gkyl_culinsolver_prob *prob)
 void
 gkyl_culinsolver_clear_rhs(struct gkyl_culinsolver_prob *prob, double val)
 {
-  gkyl_cu_memset(prob->rhs_cu, val, prob->nprob * prob->mrow * prob->nrhs * sizeof(double));
+  gkyl_cu_memset(
+    prob->rhs_cu, val,
+    (size_t)prob->nprob * (size_t)prob->mrow * (size_t)prob->nrhs * sizeof(double)
+  );
 }
 
 void
 gkyl_culinsolver_clear_csr_values(struct gkyl_culinsolver_prob *prob, double val)
 {
-  gkyl_cu_memset(prob->csr_val_cu, val, prob->nprob * prob->nnz * sizeof(double));
+  gkyl_cu_memset(
+    prob->csr_val_cu, val, (size_t)prob->nprob * (size_t)prob->nnz * sizeof(double)
+  );
 }
 
 double *
@@ -388,26 +454,22 @@ gkyl_culinsolver_prob_release(struct gkyl_culinsolver_prob *prob)
 {
   cudssStatus_t status = CUDSS_STATUS_SUCCESS;
 
-  for (size_t i = 0; i < prob->nprob; i++) {
-    checkCUDSS(cudssMatrixDestroy(prob->A[i]), status, "cudssMatrixDestroy for A");
-    checkCUDSS(cudssMatrixDestroy(prob->b[i]), status, "cudssMatrixDestroy for b");
-    checkCUDSS(cudssMatrixDestroy(prob->x[i]), status, "cudssMatrixDestroy for x");
-    checkCUDSS(cudssDataDestroy(prob->handle, prob->solverData[i]), status, "cudssDataDestroy");
-    checkCUDSS(cudssConfigDestroy(prob->solverConfig[i]), status, "cudssConfigDestroy");
-  }
+  checkCUDSS(cudssMatrixDestroy(prob->A), status, "cudssMatrixDestroy for A");
+  checkCUDSS(cudssMatrixDestroy(prob->b), status, "cudssMatrixDestroy for b");
+  checkCUDSS(cudssMatrixDestroy(prob->x), status, "cudssMatrixDestroy for x");
+  checkCUDSS(cudssDataDestroy(prob->handle, prob->solverData), status, "cudssDataDestroy");
+  checkCUDSS(cudssConfigDestroy(prob->solverConfig), status, "cudssConfigDestroy");
   checkCUDSS(cudssDestroy(prob->handle), status, "cudssHandleDestroy");
-  gkyl_free(prob->A);
-  gkyl_free(prob->b);
-  gkyl_free(prob->x);
-  gkyl_free(prob->solverData);
-  gkyl_free(prob->solverConfig);
 
+  if (prob->csr_val_sys_cu != prob->csr_val_cu) {
+    gkyl_cu_free(prob->csr_val_sys_cu);
+  }
   gkyl_cu_free(prob->csr_colind_cu);
   gkyl_cu_free(prob->csr_rowptr_cu);
   gkyl_cu_free(prob->csr_val_cu);
   gkyl_free(prob->csr_val_ho);
 
-  checkCuda(cudaStreamSynchronize(prob->stream));
+  gkyl_cu_check_capture(cudaStreamSynchronize(prob->stream));
   cudaStreamDestroy(prob->stream);
 
   gkyl_free(prob->rhs_ho);

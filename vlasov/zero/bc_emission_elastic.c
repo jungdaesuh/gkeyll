@@ -124,6 +124,10 @@ void
 gkyl_bc_emission_elastic_release(struct gkyl_bc_emission_elastic *up)
 {
   gkyl_emission_elastic_model_release(up->elastic_model);
+  if (up->use_gpu) {
+    gkyl_cu_free(up->reflect_func->ctx_on_dev);
+    gkyl_cu_free(up->reflect_func->on_dev);
+  }
   gkyl_free(up->reflect_func->ctx);
   gkyl_free(up->reflect_func);
   // Release updater memory.

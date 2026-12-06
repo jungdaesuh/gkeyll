@@ -111,12 +111,14 @@ gkyl_dg_calc_sr_vars_n_set_cu_kernel(
 {
   int idx[GKYL_MAX_DIM];
 
-  for (unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x; linc1 < conf_range.volume;
-       linc1 += gridDim.x * blockDim.x) {
+  for (unsigned long linc1 = (unsigned long)threadIdx.x +
+           (unsigned long)blockIdx.x * (unsigned long)blockDim.x;
+       linc1 < (unsigned long)conf_range.volume;
+       linc1 += (unsigned long)gridDim.x * (unsigned long)blockDim.x) {
     // inverse index from linc1 to idx
     // must use gkyl_sub_range_inv_idx so that linc1=0 maps to idx={1,1,...}
     // since update_range is a subrange
-    gkyl_sub_range_inv_idx(&conf_range, linc1, idx);
+    gkyl_sub_range_inv_idx(&conf_range, (long)linc1, idx);
 
     // convert back to a linear index on the super-range (with ghost cells)
     // linc will have jumps in it to jump over ghost cells
@@ -139,12 +141,14 @@ gkyl_dg_calc_sr_vars_n_copy_cu_kernel(
 {
   int idx[GKYL_MAX_DIM];
 
-  for (unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x; linc1 < conf_range.volume;
-       linc1 += gridDim.x * blockDim.x) {
+  for (unsigned long linc1 = (unsigned long)threadIdx.x +
+           (unsigned long)blockIdx.x * (unsigned long)blockDim.x;
+       linc1 < (unsigned long)conf_range.volume;
+       linc1 += (unsigned long)gridDim.x * (unsigned long)blockDim.x) {
     // inverse index from linc1 to idx
     // must use gkyl_sub_range_inv_idx so that linc1=0 maps to idx={1,1,...}
     // since update_range is a subrange
-    gkyl_sub_range_inv_idx(&conf_range, linc1, idx);
+    gkyl_sub_range_inv_idx(&conf_range, (long)linc1, idx);
 
     // convert back to a linear index on the super-range (with ghost cells)
     // linc will have jumps in it to jump over ghost cells
@@ -167,19 +171,39 @@ gkyl_dg_calc_sr_vars_n_cu(
 )
 {
   struct gkyl_range conf_range = up->mem_range;
+  if (conf_range.volume <= 0) {
+    return; // empty range: nothing to compute
+  }
 
-  gkyl_dg_calc_sr_vars_n_set_cu_kernel<<<conf_range.nblocks, conf_range.nthreads>>>(
-    up->on_dev, up->As->on_dev, up->xs->on_dev, conf_range, M0->on_dev, M1i->on_dev
+  const bool use_fast = gkyl_dg_calc_sr_vars_has_fast_cu(
+    up->b_type, up->cdim, up->vdim, up->poly_order
   );
+  const int nthreads = (conf_range.nthreads > 0 && conf_range.nthreads <= 1024) ?
+                         conf_range.nthreads :
+                         GKYL_DEFAULT_NUM_THREADS;
+  const int nblocks = gkyl_cu_nblocks_capped(conf_range.volume, nthreads, 65535);
+
+  if (use_fast) {
+    // Self-contained non-RDC path (no device function pointers).
+    gkyl_dg_calc_sr_vars_n_set_fast_cu(up, &conf_range, M0, M1i);
+  } else {
+    gkyl_dg_calc_sr_vars_n_set_cu_kernel<<<nblocks, nthreads>>>(
+      up->on_dev, up->As->on_dev, up->xs->on_dev, conf_range, M0->on_dev, M1i->on_dev
+    );
+  }
 
   if (up->poly_order > 1) {
     bool status = gkyl_nmat_linsolve_lu_pa(up->mem, up->As, up->xs);
     assert(status);
   }
 
-  gkyl_dg_calc_sr_vars_n_copy_cu_kernel<<<conf_range.nblocks, conf_range.nthreads>>>(
-    up->on_dev, up->xs->on_dev, conf_range, M0->on_dev, n->on_dev
-  );
+  if (use_fast) {
+    gkyl_dg_calc_sr_vars_n_copy_fast_cu(up, &conf_range, M0, n);
+  } else {
+    gkyl_dg_calc_sr_vars_n_copy_cu_kernel<<<nblocks, nthreads>>>(
+      up->on_dev, up->xs->on_dev, conf_range, M0->on_dev, n->on_dev
+    );
+  }
 }
 
 __global__ void
@@ -190,12 +214,14 @@ gkyl_dg_calc_sr_vars_GammaV_cu_kernel(
 {
   int idx[GKYL_MAX_DIM];
 
-  for (unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x; linc1 < conf_range.volume;
-       linc1 += gridDim.x * blockDim.x) {
+  for (unsigned long linc1 = (unsigned long)threadIdx.x +
+           (unsigned long)blockIdx.x * (unsigned long)blockDim.x;
+       linc1 < (unsigned long)conf_range.volume;
+       linc1 += (unsigned long)gridDim.x * (unsigned long)blockDim.x) {
     // inverse index from linc1 to idx
     // must use gkyl_sub_range_inv_idx so that linc1=0 maps to idx={1,1,...}
     // since update_range is a subrange
-    gkyl_sub_range_inv_idx(&conf_range, linc1, idx);
+    gkyl_sub_range_inv_idx(&conf_range, (long)linc1, idx);
 
     // convert back to a linear index on the super-range (with ghost cells)
     // linc will have jumps in it to jump over ghost cells
@@ -218,8 +244,21 @@ gkyl_dg_calc_sr_vars_GammaV_cu(
   struct gkyl_array *GammaV_sq
 )
 {
-  int nblocks = conf_range->nblocks;
-  int nthreads = conf_range->nthreads;
+  if (!conf_range || conf_range->volume <= 0) {
+    return; // empty range: nothing to compute
+  }
+
+  if (gkyl_dg_calc_sr_vars_has_fast_cu(up->b_type, up->cdim, up->vdim, up->poly_order)) {
+    // Self-contained non-RDC path (no device function pointers).
+    return gkyl_dg_calc_sr_vars_GammaV_fast_cu(
+      up, conf_range, u_i, u_i_sq, GammaV, GammaV_sq
+    );
+  }
+
+  int nthreads = (conf_range->nthreads > 0 && conf_range->nthreads <= 1024) ?
+                   conf_range->nthreads :
+                   GKYL_DEFAULT_NUM_THREADS;
+  int nblocks = gkyl_cu_nblocks_capped(conf_range->volume, nthreads, 65535);
   gkyl_dg_calc_sr_vars_GammaV_cu_kernel<<<nblocks, nthreads>>>(
     up->on_dev, *conf_range, u_i->on_dev, u_i_sq->on_dev, GammaV->on_dev, GammaV_sq->on_dev
   );
@@ -241,12 +280,14 @@ gkyl_dg_calc_sr_vars_pressure_cu_kernel(
   int idx_vel[GKYL_MAX_DIM];
   int idx[GKYL_MAX_DIM];
 
-  for (unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x; linc1 < phase_range.volume;
-       linc1 += gridDim.x * blockDim.x) {
+  for (unsigned long linc1 = (unsigned long)threadIdx.x +
+           (unsigned long)blockIdx.x * (unsigned long)blockDim.x;
+       linc1 < (unsigned long)phase_range.volume;
+       linc1 += (unsigned long)gridDim.x * (unsigned long)blockDim.x) {
     // inverse index from linc1 to idx
     // must use gkyl_sub_range_inv_idx so that linc1=0 maps to idx={1,1,...}
     // since update_range is a subrange
-    gkyl_sub_range_inv_idx(&phase_range, linc1, idx);
+    gkyl_sub_range_inv_idx(&phase_range, (long)linc1, idx);
     gkyl_rect_grid_cell_center(&up->phase_grid, idx, xc);
 
     // convert back to a linear index on the super-range (with ghost cells)
@@ -295,9 +336,26 @@ gkyl_dg_calc_sr_vars_pressure_cu(
   struct gkyl_array *sr_pressure
 )
 {
-  int nblocks = phase_range->nblocks;
-  int nthreads = phase_range->nthreads;
+  if (!conf_range || conf_range->volume <= 0 || !phase_range || phase_range->volume <= 0) {
+    return; // empty range: nothing to compute
+  }
+
   gkyl_array_clear(sr_pressure, 0.0);
+
+  // The fast pressure kernel accumulates exactly num_basis components per configuration cell.
+  if (gkyl_dg_calc_sr_vars_has_fast_cu(up->b_type, up->cdim, up->vdim, up->poly_order) &&
+      sr_pressure->ncomp == up->As->nr) {
+    // Self-contained non-RDC path (no device function pointers).
+    return gkyl_dg_calc_sr_vars_pressure_fast_cu(
+      up, conf_range, phase_range, gamma, gamma_inv, u_i, u_i_sq, GammaV, GammaV_sq, f,
+      sr_pressure
+    );
+  }
+
+  int nthreads = (phase_range->nthreads > 0 && phase_range->nthreads <= 1024) ?
+                   phase_range->nthreads :
+                   GKYL_DEFAULT_NUM_THREADS;
+  int nblocks = gkyl_cu_nblocks_capped(phase_range->volume, nthreads, 65535);
   gkyl_dg_calc_sr_vars_pressure_cu_kernel<<<nblocks, nthreads>>>(
     up->on_dev, *conf_range, *phase_range, up->use_vmap, up->use_vmap ? up->vmap->on_dev : 0,
     gamma->on_dev, gamma_inv->on_dev, u_i->on_dev, u_i_sq->on_dev, GammaV->on_dev,
@@ -342,6 +400,9 @@ gkyl_dg_calc_sr_vars_cu_dev_new(
   up->mem_range = *mem_range;
 
   int vdim = vel_basis->ndim;
+  up->b_type = b_type;
+  up->cdim = cdim;
+  up->vdim = vdim;
   up->use_vmap = vel_map && vel_map->is_mapped;
   up->vmap = 0;
   if (up->use_vmap) {

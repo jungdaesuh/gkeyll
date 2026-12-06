@@ -7,4 +7,4 @@ repos:
         language: python
         additional_dependencies: ["clang-format==18.1.8"]
         files: \.(c|h|cpp|hpp|cu|cuh)$
-        exclude: (^|/)ker/|^core/minus/
+        exclude: (^|/)ker/|^core/minus/|^gyrokinetic/zero/gkyl_[a-z_]+_3x2v_ker_cu_priv\.h$

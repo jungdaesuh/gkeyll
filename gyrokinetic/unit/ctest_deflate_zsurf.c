@@ -15,6 +15,9 @@
 
 #include <gkyl_fem_poisson_bctype.h>
 #include <gkyl_fem_poisson.h>
+#ifdef GKYL_HAVE_CUDA
+#include <cuda_runtime.h>
+#endif
 
 void
 proj_func(double t, const double *xn, double *fout, void *ctx)
@@ -408,11 +411,106 @@ test_deflate_zsurf_inflate_dev(void)
   test_deflate_inflate(true);
 }
 
+#ifdef GKYL_HAVE_CUDA
+static void
+test_deflate_zsurf_3x_parity_p1(int edge)
+{
+  double lo3[] = {0.0, -1.0, -2.0}, up3[] = {1.0, 1.0, 2.0};
+  int cells3[] = {4, 5, 6};
+  struct gkyl_rect_grid g3, g2;
+  gkyl_rect_grid_init(&g3, 3, lo3, up3, cells3);
+  gkyl_rect_grid_init(&g2, 2, lo3, up3, cells3);
+
+  struct gkyl_basis b3, b2;
+  gkyl_cart_modal_serendip(&b3, 3, 1);
+  gkyl_cart_modal_serendip(&b2, 2, 1);
+
+  int ghost3[] = {1, 1, 1}, ghost2[] = {1, 1};
+  struct gkyl_range r3, r3_ext, r2, r2_ext;
+  gkyl_create_grid_ranges(&g3, ghost3, &r3_ext, &r3);
+  gkyl_create_grid_ranges(&g2, ghost2, &r2_ext, &r2);
+
+  int ncomp = 2;
+  struct gkyl_array *f3_ho = gkyl_array_new(GKYL_DOUBLE, ncomp * b3.num_basis, r3_ext.volume);
+  struct gkyl_array *f3_dev =
+    gkyl_array_cu_dev_new(GKYL_DOUBLE, ncomp * b3.num_basis, r3_ext.volume);
+  struct gkyl_array *f2_ho = gkyl_array_new(GKYL_DOUBLE, ncomp * b2.num_basis, r2_ext.volume);
+  struct gkyl_array *f2_dev =
+    gkyl_array_cu_dev_new(GKYL_DOUBLE, ncomp * b2.num_basis, r2_ext.volume);
+  struct gkyl_array *f2_cmp = gkyl_array_new(GKYL_DOUBLE, ncomp * b2.num_basis, r2_ext.volume);
+
+  struct gkyl_range_iter it3;
+  gkyl_range_iter_init(&it3, &r3);
+  while (gkyl_range_iter_next(&it3)) {
+    long idx = gkyl_range_idx(&r3, it3.idx);
+    double *p = gkyl_array_fetch(f3_ho, idx);
+    for (int k = 0; k < ncomp * b3.num_basis; ++k) {
+      p[k] = cos(0.27 * idx + 0.19 * k) + 0.1 * (it3.idx[0] + it3.idx[2]);
+    }
+  }
+  gkyl_array_copy(f3_dev, f3_ho);
+
+  gkyl_deflate_zsurf *up_ho = gkyl_deflate_zsurf_new(&b3, &b2, edge, false);
+  gkyl_deflate_zsurf *up_dev = gkyl_deflate_zsurf_new(&b3, &b2, edge, true);
+
+  for (int zidx = r3.lower[2]; zidx <= r3.upper[2]; ++zidx) {
+    gkyl_deflate_zsurf_advance(up_ho, zidx, &r3, &r2, f3_ho, f2_ho, ncomp);
+    gkyl_deflate_zsurf_advance(up_dev, zidx, &r3, &r2, f3_dev, f2_dev, ncomp);
+    gkyl_array_copy(f2_cmp, f2_dev);
+
+    struct gkyl_range_iter it2;
+    gkyl_range_iter_init(&it2, &r2);
+    while (gkyl_range_iter_next(&it2)) {
+      long idx = gkyl_range_idx(&r2, it2.idx);
+      const double *h = gkyl_array_cfetch(f2_ho, idx);
+      const double *d = gkyl_array_cfetch(f2_cmp, idx);
+      double cell_scale = 0.0;
+      for (int k = 0; k < ncomp * b2.num_basis; ++k) {
+        cell_scale = fmax(cell_scale, fabs(h[k]));
+      }
+      double tol = 1e-13 * fmax(1.0, cell_scale);
+      for (int k = 0; k < ncomp * b2.num_basis; ++k) {
+        TEST_CHECK(fabs(h[k] - d[k]) <= tol);
+        TEST_MSG(
+          "deflate_zsurf edge=%d z=%d idx=%ld k=%d ho=%.16e dev=%.16e diff=%.3e", edge, zidx, idx,
+          k, h[k], d[k], h[k] - d[k]
+        );
+      }
+    }
+  }
+
+  gkyl_deflate_zsurf_release(up_dev);
+  gkyl_deflate_zsurf_release(up_ho);
+  gkyl_array_release(f2_cmp);
+  gkyl_array_release(f2_dev);
+  gkyl_array_release(f2_ho);
+  gkyl_array_release(f3_dev);
+  gkyl_array_release(f3_ho);
+}
+
+void
+test_deflate_zsurf_p1_stack_dev(void)
+{
+  size_t stack_before = 0, stack_after = 0;
+  TEST_CHECK(cudaDeviceGetLimit(&stack_before, cudaLimitStackSize) == cudaSuccess);
+
+  test_deflate_inflate(true);
+  test_deflate_zsurf_3x_parity_p1(0);
+  test_deflate_zsurf_3x_parity_p1(1);
+
+  TEST_CHECK(cudaDeviceSynchronize() == cudaSuccess);
+  TEST_CHECK(cudaDeviceGetLimit(&stack_after, cudaLimitStackSize) == cudaSuccess);
+  TEST_CHECK(stack_after <= stack_before);
+  TEST_MSG("deflate_zsurf p1 stack grew: before=%zu after=%zu", stack_before, stack_after);
+}
+#endif
+
 TEST_LIST = {
   {"test_deflate_zsurf_inflate_ho", test_deflate_zsurf_inflate_ho},
   {"test_deflate_zsurf_poisson_slices_ho", test_deflate_zsurf_poisson_slices_ho},
 #ifdef GKYL_HAVE_CUDA
   {"test_deflate_zsurf_inflate_dev", test_deflate_zsurf_inflate_dev},
+  {"test_deflate_zsurf_p1_stack_dev", test_deflate_zsurf_p1_stack_dev},
 #endif
   {NULL, NULL}
 };

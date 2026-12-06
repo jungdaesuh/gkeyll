@@ -1,17 +1,321 @@
+// Tests of gk_geometry.c: the reciprocal geometry fields of a deflated (1x, 2x) geometry are weak
+// inverses of their deflated fields, P(J*J_inv) = 1 in every cell, plus Miller/COCOS geometry
+// query tests.
 #include <acutest.h>
 
+#include <gkyl_array.h>
+#include <gkyl_array_ops.h>
+#include <gkyl_basis.h>
+#include <gkyl_dg_bin_ops.h>
+#include <gkyl_gen_miller_eqdsk_priv.h>
 #include <gkyl_gk_geometry.h>
 #include <gkyl_gk_geometry_mapc2p.h>
+#include <gkyl_gk_geometry_mirror.h>
 #include <gkyl_nodal_ops.h>
-#include <gkyl_rect_decomp.h>
-#include <gkyl_gen_miller_eqdsk_priv.h>
+#include <gkyl_position_map.h>
 #include <gkyl_proj_on_basis.h>
-#include <gkyl_array_ops.h>
+#include <gkyl_range.h>
+#include <gkyl_rect_decomp.h>
+#include <gkyl_rect_grid.h>
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+// Largest deviation allowed for P(J*J_inv) from the projection of 1, relative to it. The weak
+// inverse meets it to a few ulps (at most 9.4e-16 measured); the averaged reciprocals the
+// deflation used to produce missed it by 4.8e-11 to 4.8e-3 here (all but the axisymmetric 2x case).
+static const double weak_roundtrip_tol = 4e-15;
+
+// Paraxial magnetic mirror. Computational coordinates (r, theta, z): r labels the flux tube by its
+// radius at the midplane, where B = B_0, and the tube radius elsewhere is R = r*sqrt(B_0/B_z(z)).
+struct mirror_ctx {
+  double B_0; // Field at the midplane.
+  double mirror_ratio; // B_z(+-z_end)/B_0.
+  double z_end; // Mirror throat position.
+};
+
+static double
+mirror_bz(const struct mirror_ctx *ctx, double z)
+{
+  return ctx->B_0 * (1.0 + (ctx->mirror_ratio - 1.0) * pow(z / ctx->z_end, 2));
+}
+
+static void
+mirror_mapc2p(double t, const double *xc, double *GKYL_RESTRICT xp, void *ctx)
+{
+  const struct mirror_ctx *mctx = ctx;
+  double r = xc[0], theta = xc[1], z = xc[2];
+  double radius = r * sqrt(mctx->B_0 / mirror_bz(mctx, z));
+  xp[0] = radius * cos(theta);
+  xp[1] = radius * sin(theta);
+  xp[2] = z;
+}
+
+static void
+mirror_bfield(double t, const double *xc, double *GKYL_RESTRICT fout, void *ctx)
+{
+  const struct mirror_ctx *mctx = ctx;
+  double r = xc[0], theta = xc[1], z = xc[2];
+  double bz = mirror_bz(mctx, z);
+  double radius = r * sqrt(mctx->B_0 / bz);
+  // Divergence-free to first order in the radius: B_R = -(R/2) dB_z/dz.
+  double dbz_dz = 2.0 * mctx->B_0 * (mctx->mirror_ratio - 1.0) * z / pow(mctx->z_end, 2);
+  double b_rad = -0.5 * radius * dbz_dz;
+  fout[0] = b_rad * cos(theta);
+  fout[1] = b_rad * sin(theta);
+  fout[2] = bz;
+}
+
+// Straight flux tube of elliptic cross section in a uniform field along Z. Computational
+// coordinates (r, theta, z) map to R = r*(1 + e*cos(2*theta)), e the ellipticity, so the Jacobian
+// r*(1 + e*cos(2*theta))^2 varies in theta, the direction a 2x deflation removes. In an
+// axisymmetric geometry the 2x deflation is exact, so only a geometry like this one exercises it;
+// calc_metric.c warns that it is not axisymmetric, which is intended here.
+struct ellipse_ctx {
+  double ellipticity;
+  double B_0;
+};
+
+static void
+ellipse_mapc2p(double t, const double *xc, double *GKYL_RESTRICT xp, void *ctx)
+{
+  const struct ellipse_ctx *ectx = ctx;
+  double r = xc[0], theta = xc[1], z = xc[2];
+  double radius = r * (1.0 + ectx->ellipticity * cos(2.0 * theta));
+  xp[0] = radius * cos(theta);
+  xp[1] = radius * sin(theta);
+  xp[2] = z;
+}
+
+static void
+ellipse_bfield(double t, const double *xc, double *GKYL_RESTRICT fout, void *ctx)
+{
+  const struct ellipse_ctx *ectx = ctx;
+  fout[0] = 0.0;
+  fout[1] = 0.0;
+  fout[2] = ectx->B_0;
+}
+
+// Build the geometry the gyrokinetic app uses for a cdim-dimensional grid: a thin 3x geometry
+// deflated to cdim dimensions for cdim < 3 (gyrokinetic.c), the 3x geometry itself for cdim = 3.
+static struct gk_geometry *
+geometry_new(struct gkyl_gk_geometry_inp *inp)
+{
+  int geo_ghost[3] = {1, 1, 1};
+  if (inp->grid.ndim < 3) {
+    inp->geo_grid = gkyl_gk_geometry_augment_grid(inp->grid, *inp);
+    gkyl_cart_modal_serendip(&inp->geo_basis, 3, inp->basis.poly_order);
+    gkyl_create_grid_ranges(&inp->geo_grid, geo_ghost, &inp->geo_global_ext, &inp->geo_global);
+    inp->geo_local = inp->geo_global;
+    inp->geo_local_ext = inp->geo_global_ext;
+  } else {
+    inp->geo_grid = inp->grid;
+    inp->geo_basis = inp->basis;
+    inp->geo_local = inp->local;
+    inp->geo_local_ext = inp->local_ext;
+    inp->geo_global = inp->global;
+    inp->geo_global_ext = inp->global_ext;
+  }
+
+  struct gk_geometry *geo_3d = inp->geometry_id == GKYL_GEOMETRY_MIRROR ?
+                                 gkyl_gk_geometry_mirror_new(inp) :
+                                 gkyl_gk_geometry_mapc2p_new(inp);
+  struct gk_geometry *geo = inp->grid.ndim < 3 ? gkyl_gk_geometry_deflate(geo_3d, inp) :
+                                                 gkyl_gk_geometry_acquire(geo_3d);
+  gkyl_gk_geometry_release(geo_3d);
+  return geo;
+}
+
+// Largest deviation over the local range of the weak product P(fld*fld_inv) from the projection
+// of 1, relative to the projection of 1 (whose only nonzero coefficient is 2^(ndim/2)).
+static double
+weak_roundtrip_error(
+  const struct gkyl_basis *basis, const struct gkyl_range *local, const struct gkyl_array *fld,
+  const struct gkyl_array *fld_inv
+)
+{
+  struct gkyl_array *prod = gkyl_array_new(GKYL_DOUBLE, basis->num_basis, fld->size);
+  gkyl_dg_mul_op_range(basis, 0, prod, 0, fld, 0, fld_inv, local);
+
+  double one_0 = pow(sqrt(2.0), basis->ndim);
+  double err_max = 0.0;
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, local);
+  while (gkyl_range_iter_next(&iter)) {
+    const double *prod_d = gkyl_array_cfetch(prod, gkyl_range_idx(local, iter.idx));
+    for (int k = 0; k < basis->num_basis; ++k) {
+      double target = k == 0 ? one_0 : 0.0;
+      err_max = fmax(err_max, fabs(prod_d[k] - target) / one_0);
+    }
+  }
+  gkyl_array_release(prod);
+  return err_max;
+}
+
+// Check that bmag_inv, jacobgeo_inv and jacobtot_inv are weak inverses of bmag, jacobgeo and
+// jacobtot on the geometry built from inp over grid (cdim = grid->ndim, p1).
+static void
+check_weak_inverses(struct gkyl_gk_geometry_inp *inp, struct gkyl_rect_grid *grid, const char *label)
+{
+  int poly_order = 1;
+  gkyl_cart_modal_serendip(&inp->basis, grid->ndim, poly_order);
+  int ghost[3] = {1, 1, 1};
+  gkyl_create_grid_ranges(grid, ghost, &inp->local_ext, &inp->local);
+  inp->grid = *grid;
+  inp->global = inp->local;
+  inp->global_ext = inp->local_ext;
+  inp->position_map = gkyl_position_map_null_new();
+
+  struct gk_geometry *geo = geometry_new(inp);
+
+  const char *names[3] = {"bmag", "jacobgeo", "jacobtot"};
+  double errs[3] = {
+    weak_roundtrip_error(&geo->basis, &geo->local, geo->geo_corn.bmag, geo->geo_corn.bmag_inv),
+    weak_roundtrip_error(&geo->basis, &geo->local, geo->geo_int.jacobgeo, geo->geo_int.jacobgeo_inv),
+    weak_roundtrip_error(&geo->basis, &geo->local, geo->geo_int.jacobtot, geo->geo_int.jacobtot_inv)
+  };
+  for (int i = 0; i < 3; ++i) {
+    TEST_CHECK_(
+      errs[i] <= weak_roundtrip_tol, "%s %dx: max |P(%s*%s_inv) - 1| = %.3e (tol %.1e)", label,
+      grid->ndim, names[i], names[i], errs[i], weak_roundtrip_tol
+    );
+  }
+
+  gkyl_gk_geometry_release(geo);
+  gkyl_position_map_release(inp->position_map);
+}
+
+static void
+test_mirror_mapc2p(int cdim)
+{
+  struct mirror_ctx ctx = {.B_0 = 0.5, .mirror_ratio = 10.0, .z_end = 1.0};
+  double r_lo = 0.005, r_hi = 0.015, theta_0 = 0.0;
+
+  struct gkyl_rect_grid grid;
+  if (cdim == 1) {
+    gkyl_rect_grid_init(&grid, 1, (double[]){-ctx.z_end}, (double[]){ctx.z_end}, (int[]){16});
+  } else if (cdim == 2) {
+    gkyl_rect_grid_init(
+      &grid, 2, (double[]){r_lo, -ctx.z_end}, (double[]){r_hi, ctx.z_end}, (int[]){4, 16}
+    );
+  } else {
+    gkyl_rect_grid_init(
+      &grid, 3, (double[]){r_lo, theta_0 - 0.1, -ctx.z_end},
+      (double[]){r_hi, theta_0 + 0.1, ctx.z_end}, (int[]){4, 2, 16}
+    );
+  }
+
+  struct gkyl_gk_geometry_inp inp = {
+    .geometry_id = GKYL_GEOMETRY_MAPC2P,
+    .mapc2p = mirror_mapc2p,
+    .c2p_ctx = &ctx,
+    .bfield_func = mirror_bfield,
+    .bfield_ctx = &ctx,
+    // Removed directions are centered on r = 0.01 (1x only) and theta = 0.
+    .world = {cdim == 1 ? 0.5 * (r_lo + r_hi) : theta_0, theta_0},
+  };
+  check_weak_inverses(&inp, &grid, "mirror mapc2p");
+}
+
+static void
+test_ellipse_mapc2p(int cdim)
+{
+  struct ellipse_ctx ctx = {.ellipticity = 0.3, .B_0 = 1.0};
+  double r_lo = 0.005, r_hi = 0.015, theta_0 = M_PI / 4.0, z_lo = -1.0, z_hi = 1.0;
+
+  struct gkyl_rect_grid grid;
+  if (cdim == 1) {
+    gkyl_rect_grid_init(&grid, 1, (double[]){z_lo}, (double[]){z_hi}, (int[]){8});
+  } else if (cdim == 2) {
+    gkyl_rect_grid_init(&grid, 2, (double[]){r_lo, z_lo}, (double[]){r_hi, z_hi}, (int[]){4, 8});
+  } else {
+    gkyl_rect_grid_init(
+      &grid, 3, (double[]){r_lo, theta_0 - 0.1, z_lo}, (double[]){r_hi, theta_0 + 0.1, z_hi},
+      (int[]){4, 2, 8}
+    );
+  }
+
+  struct gkyl_gk_geometry_inp inp = {
+    .geometry_id = GKYL_GEOMETRY_MAPC2P,
+    .mapc2p = ellipse_mapc2p,
+    .c2p_ctx = &ctx,
+    .bfield_func = ellipse_bfield,
+    .bfield_ctx = &ctx,
+    // Removed directions are centered on r = 0.01 (1x only) and theta = pi/4, where the Jacobian
+    // changes fastest in theta.
+    .world = {cdim == 1 ? 0.5 * (r_lo + r_hi) : theta_0, theta_0},
+  };
+  check_weak_inverses(&inp, &grid, "ellipse mapc2p");
+}
+
+// WHAM equilibrium (efit psi file) on the flux surface and grid of
+// rt_gk_wham_boltz_elc_poa_1x2v_p1.
+static void
+test_wham_mirror_1x(void)
+{
+  struct gkyl_rect_grid grid;
+  gkyl_rect_grid_init(&grid, 1, (double[]){-2.0}, (double[]){2.0}, (int[]){64});
+
+  struct gkyl_gk_geometry_inp inp = {
+    .geometry_id = GKYL_GEOMETRY_MIRROR,
+    .world = {1e-3, 0.0},
+    .mirror_grid_info =
+      {
+        .filename_psi = "gyrokinetic/data/unit/wham_hires.geqdsk_psi.gkyl",
+        .rclose = 0.2,
+        .zmin = -2.0,
+        .zmax = 2.0,
+        .include_axis = false,
+        .fl_coord = GKYL_GEOMETRY_MIRROR_GRID_GEN_PSI_CART_Z,
+      },
+  };
+  check_weak_inverses(&inp, &grid, "WHAM mirror");
+}
+
+void
+test_deflate_weak_inverse_mirror_mapc2p_1x(void)
+{
+  test_mirror_mapc2p(1);
+}
+
+void
+test_deflate_weak_inverse_mirror_mapc2p_2x(void)
+{
+  test_mirror_mapc2p(2);
+}
+
+void
+test_deflate_weak_inverse_mirror_mapc2p_3x(void)
+{
+  test_mirror_mapc2p(3);
+}
+
+void
+test_deflate_weak_inverse_ellipse_mapc2p_1x(void)
+{
+  test_ellipse_mapc2p(1);
+}
+
+void
+test_deflate_weak_inverse_ellipse_mapc2p_2x(void)
+{
+  test_ellipse_mapc2p(2);
+}
+
+void
+test_deflate_weak_inverse_ellipse_mapc2p_3x(void)
+{
+  test_ellipse_mapc2p(3);
+}
+
+void
+test_deflate_weak_inverse_wham_mirror_1x(void)
+{
+  test_wham_mirror_1x();
+}
 
 static void
 miller_shape_constant(double t, const double *xc, double *GKYL_RESTRICT out, void *ctx)
@@ -511,6 +815,13 @@ test_metadata_growth(void)
 }
 
 TEST_LIST = {
+  {"test_deflate_weak_inverse_mirror_mapc2p_1x", test_deflate_weak_inverse_mirror_mapc2p_1x},
+  {"test_deflate_weak_inverse_mirror_mapc2p_2x", test_deflate_weak_inverse_mirror_mapc2p_2x},
+  {"test_deflate_weak_inverse_mirror_mapc2p_3x", test_deflate_weak_inverse_mirror_mapc2p_3x},
+  {"test_deflate_weak_inverse_ellipse_mapc2p_1x", test_deflate_weak_inverse_ellipse_mapc2p_1x},
+  {"test_deflate_weak_inverse_ellipse_mapc2p_2x", test_deflate_weak_inverse_ellipse_mapc2p_2x},
+  {"test_deflate_weak_inverse_ellipse_mapc2p_3x", test_deflate_weak_inverse_ellipse_mapc2p_3x},
+  {"test_deflate_weak_inverse_wham_mirror_1x", test_deflate_weak_inverse_wham_mirror_1x},
   {"gk_geo_world_slice", test_world_slice},
   {"gk_geo_metadata_growth", test_metadata_growth},
   {"gk_geo_modal_queries", test_modal_queries},

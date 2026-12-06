@@ -2,10 +2,28 @@
 
 #ifdef GKYL_HAVE_CUDA
 #ifdef GKYL_HAVE_CUDSS
+// The cuDSS checks are device code in ctest_cudss.cu and return their number of failed checks; the full
+// list of cuDSS cases is in ctest_culinsolver.c.
 void test_cudss_simple_dev();
-void test_cudss_ops_dev();
-void test_cudss_ops_update_amat_dev();
-void test_cudss_ops_multiple_rhs_dev();
+int cu_cudss_ops(void);
+int cu_cudss_ops_update_amat(void);
+int cu_cudss_ops_multiple_rhs(void);
+
+void
+test_cudss_ops_dev(void)
+{
+  TEST_CHECK(cu_cudss_ops() == 0);
+}
+void
+test_cudss_ops_update_amat_dev(void)
+{
+  TEST_CHECK(cu_cudss_ops_update_amat() == 0);
+}
+void
+test_cudss_ops_multiple_rhs_dev(void)
+{
+  TEST_CHECK(cu_cudss_ops_multiple_rhs() == 0);
+}
 #else
 void test_cusolver_qr();
 void test_cusolver_rf();

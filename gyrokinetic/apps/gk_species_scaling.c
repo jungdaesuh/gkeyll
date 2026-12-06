@@ -1,6 +1,9 @@
 #include <assert.h>
 #include <gkyl_gyrokinetic_priv.h>
 #include <gkyl_gk_fluid_moments.h>
+#ifdef GKYL_HAVE_CUDA
+#include <gkyl_gk_boltzmann_scaling_1x.h>
+#endif
 
 // The target density includes J. Scale all conserved fields by the density ratio.
 static void
@@ -69,6 +72,14 @@ copy_lower_z_ghost_to_all_z_conf(
   // interior cells of 'arr_out' for configuration-space ranges and arrays.
   int cdim = app->cdim;
   int idx_par = cdim - 1;
+#ifdef GKYL_HAVE_CUDA
+  if (app->use_gpu) {
+    gkyl_gk_copy_lower_z_ghost_to_all_z_cu(
+      arr_out, arr_in, comp_in, &app->local, &app->local_lower_ghost[idx_par]
+    );
+    return;
+  }
+#endif
 
   // Copy lower ghost of input field into buffer.
   struct gkyl_range *lower_ghost = &app->local_lower_ghost[idx_par];
@@ -185,6 +196,21 @@ gk_species_scaling_apply_boltzmann_kinetic(
   struct gkyl_array **bflux[]
 )
 {
+#ifdef GKYL_HAVE_CUDA
+  if (app->use_gpu && app->cdim == 1 && gks->info.vdim == 2 &&
+      app->basis.b_type == GKYL_BASIS_MODAL_SERENDIPITY && app->basis.poly_order == 1 &&
+      gks->basis.b_type == GKYL_BASIS_MODAL_GKHYBRID && gks->basis.num_basis == 12) {
+    gkyl_gk_boltzmann_scaling_kinetic_1x2v_p1_cu(
+      gks->info.mass, gks->info.charge / gks->info.mass, gks->grid.dx[1], gks->grid.dx[2],
+      &app->local, &gks->local, &gks->vel_map->local_vel, &app->local_lower_ghost[0],
+      gks->vel_map->vmap, app->gk_geom->geo_corn.bmag, app->gk_geom->geo_int.jacobgeo,
+      app->field->phi_smooth, app->field->sheath_vals[0], gks->lte.moms.marr, gks->m0.marr,
+      sca->buffer_conf, fin
+    );
+    return;
+  }
+#endif
+
   gk_species_scaling_boltzmann_density(app, gks, sca, fin, bflux);
 
   // Reciprocal of the density.

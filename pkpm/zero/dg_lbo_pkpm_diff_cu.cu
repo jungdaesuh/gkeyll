@@ -88,7 +88,7 @@ gkyl_dg_lbo_pkpm_diff_cu_dev_new(
 )
 {
   struct dg_lbo_pkpm_diff *lbo_pkpm_diff =
-    (struct dg_lbo_pkpm_diff *)gkyl_malloc(sizeof(struct dg_lbo_pkpm_diff));
+    (struct dg_lbo_pkpm_diff *)gkyl_calloc(1, sizeof(struct dg_lbo_pkpm_diff));
 
   int cdim = cbasis->ndim, pdim = pbasis->ndim;
   int poly_order = cbasis->poly_order;

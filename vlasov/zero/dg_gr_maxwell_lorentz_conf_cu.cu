@@ -29,9 +29,11 @@ gkyl_dg_gr_maxwell_lorentz_conf_advance_cu_kernel(
   int num_basis = up->num_basis;
   assert(3 * num_basis <= 96);
 
-  for (unsigned long linc = threadIdx.x + blockIdx.x * blockDim.x; linc < conf_range.volume;
-       linc += gridDim.x * blockDim.x) {
-    gkyl_sub_range_inv_idx(&conf_range, linc, idx);
+  for (unsigned long linc1 = (unsigned long)threadIdx.x +
+           (unsigned long)blockIdx.x * (unsigned long)blockDim.x;
+       linc1 < (unsigned long)conf_range.volume;
+       linc1 += (unsigned long)gridDim.x * (unsigned long)blockDim.x) {
+    gkyl_sub_range_inv_idx(&conf_range, (long)linc1, idx);
     long cidx = gkyl_range_idx(&conf_range, idx);
 
     double E_conf_for_force[96], B_conf_for_force[96];
@@ -80,8 +82,22 @@ gkyl_dg_gr_maxwell_lorentz_conf_advance_cu(
   struct gkyl_array *qmem
 )
 {
-  int nblocks = conf_range->nblocks;
-  int nthreads = conf_range->nthreads;
+  if (!conf_range || conf_range->volume <= 0) {
+    return; // empty range: nothing to compute
+  }
+
+  if (gkyl_dg_gr_maxwell_lorentz_conf_has_fast_cu(
+        up->b_type, up->cdim, up->vdim, up->poly_order)) {
+    // Self-contained non-RDC path (no device function pointers).
+    return gkyl_dg_gr_maxwell_lorentz_conf_advance_fast_cu(
+      up, conf_range, lapse, shift, h_ij, h_ij_inv, det_h, vierb_cov, vierb_con, field_con, qmem
+    );
+  }
+
+  int nthreads = (conf_range->nthreads > 0 && conf_range->nthreads <= 1024) ?
+                   conf_range->nthreads :
+                   GKYL_DEFAULT_NUM_THREADS;
+  int nblocks = gkyl_cu_nblocks_capped(conf_range->volume, nthreads, 65535);
 
   gkyl_dg_gr_maxwell_lorentz_conf_advance_cu_kernel<<<nblocks, nthreads>>>(
     up->on_dev, *conf_range, up->jacob_pos->on_dev, lapse->on_dev, shift->on_dev, h_ij->on_dev,
@@ -138,6 +154,8 @@ gkyl_dg_gr_maxwell_lorentz_conf_cu_dev_inew(const struct gkyl_dg_gr_maxwell_lore
   up->cdim = cdim;
   up->vdim = vdim;
   up->num_basis = inp->conf_basis->num_basis;
+  up->b_type = inp->conf_basis->b_type;
+  up->poly_order = poly_order;
   up->qbym = inp->qbym;
   up->use_gpu = true;
   up->flags = 0;

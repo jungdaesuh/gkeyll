@@ -3,6 +3,11 @@
 //
 #include <acutest.h>
 
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
 #include <gkyl_proj_on_basis.h>
 #include <gkyl_eval_on_nodes.h>
 #include <gkyl_range.h>
@@ -2167,6 +2172,129 @@ test_fem_parproj_3x_p2_bcperiodic_ho()
 
 #ifdef GKYL_HAVE_CUDA
 // ......... GPU tests ............ //
+
+// Value of parproj_max_rel_diff for results that are not comparable (a nonfinite value or
+// difference, or a zero reference). It is finite and fails every tolerance check: the default build
+// compiles this file with fast math (-ffinite-math-only), under which the compiler may fold
+// isfinite() to true and a comparison with INFINITY to false, so neither can carry this result.
+static const double parproj_not_comparable = DBL_MAX;
+
+// True if x is finite, read from the exponent field of its bit pattern (all ones for infinities and
+// NaNs), which fast math cannot fold away.
+static bool
+parproj_is_finite(double x)
+{
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return ((bits >> 52) & 0x7ff) != 0x7ff;
+}
+
+// Largest |a - b| over the cells of range relative to the largest |b| (host arrays);
+// parproj_not_comparable if a value or difference is not finite or every b is zero.
+static double
+parproj_max_rel_diff(
+  const struct gkyl_range *range, const struct gkyl_array *a, const struct gkyl_array *b
+)
+{
+  double max_diff = 0.0, max_b = 0.0;
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, range);
+  while (gkyl_range_iter_next(&iter)) {
+    long linidx = gkyl_range_idx(range, iter.idx);
+    const double *a_c = gkyl_array_cfetch(a, linidx), *b_c = gkyl_array_cfetch(b, linidx);
+    for (int m = 0; m < a->ncomp; m++) {
+      double diff = a_c[m] - b_c[m];
+      if (!(parproj_is_finite(a_c[m]) && parproj_is_finite(b_c[m]) && parproj_is_finite(diff))) {
+        return parproj_not_comparable;
+      }
+      max_diff = fmax(max_diff, fabs(diff));
+      max_b = fmax(max_b, fabs(b_c[m]));
+    }
+  }
+  return max_b > 0.0 ? max_diff / max_b : parproj_not_comparable;
+}
+
+// Weight that varies along both directions and is not separable, so the problems (one per
+// perpendicular cell) have different matrices, none a multiple of another.
+static void
+evalWeight2x_nonsep(double t, const double *xn, double *restrict fout, void *ctx)
+{
+  double x = xn[0], y = xn[1];
+  fout[0] = 1.5 + 0.3 * x + 0.3 * sin(M_PI * y + x);
+}
+
+// Weighted 2x projection (one problem per perpendicular cell, one RHS column each) with the
+// nonseparable weight; returns phi on the host.
+static struct gkyl_array *
+weighted_nonsep_2x_phi(
+  int poly_order, enum gkyl_fem_parproj_bc_type bctype, bool use_gpu, struct gkyl_range *localRange
+)
+{
+  double lower[] = {-2., -0.5}, upper[] = {2., 0.5};
+  int cells[] = {5, 6};
+  struct gkyl_rect_grid grid;
+  gkyl_rect_grid_init(&grid, 2, lower, upper, cells);
+  struct gkyl_basis basis;
+  gkyl_cart_modal_serendip(&basis, 2, poly_order);
+  int ghost[] = {1, 1};
+  struct gkyl_range localRange_ext;
+  gkyl_create_grid_ranges(&grid, ghost, &localRange_ext, localRange);
+
+  struct gkyl_array *rho = mkarr(use_gpu, basis.num_basis, localRange_ext.volume);
+  struct gkyl_array *phi = mkarr(use_gpu, basis.num_basis, localRange_ext.volume);
+  struct gkyl_array *wgt = mkarr(use_gpu, basis.num_basis, localRange_ext.volume);
+  struct gkyl_array *rho_ho = mkarr(false, basis.num_basis, localRange_ext.volume);
+  struct gkyl_array *phi_ho = mkarr(false, basis.num_basis, localRange_ext.volume);
+  struct gkyl_array *wgt_ho = mkarr(false, basis.num_basis, localRange_ext.volume);
+
+  gkyl_proj_on_basis *proj_rho =
+    gkyl_proj_on_basis_new(&grid, &basis, poly_order + 1, 1, evalFunc2x, NULL);
+  gkyl_proj_on_basis_advance(proj_rho, 0.0, localRange, rho_ho);
+  gkyl_array_copy(rho, rho_ho);
+  gkyl_eval_on_nodes *proj_wgt =
+    gkyl_eval_on_nodes_new(&grid, &basis, 1, evalWeight2x_nonsep, NULL);
+  gkyl_eval_on_nodes_advance(proj_wgt, 0.0, localRange, wgt_ho);
+  gkyl_array_copy(wgt, wgt_ho);
+
+  struct gkyl_fem_parproj *parproj =
+    gkyl_fem_parproj_new(localRange, &grid, &basis, bctype, 0, wgt, wgt, use_gpu);
+  gkyl_fem_parproj_set_rhs(parproj, rho, rho);
+  gkyl_fem_parproj_solve(parproj, phi);
+  gkyl_array_copy(phi_ho, phi);
+
+  gkyl_fem_parproj_release(parproj);
+  gkyl_proj_on_basis_release(proj_rho);
+  gkyl_eval_on_nodes_release(proj_wgt);
+  gkyl_array_release(rho);
+  gkyl_array_release(phi);
+  gkyl_array_release(wgt);
+  gkyl_array_release(rho_ho);
+  gkyl_array_release(wgt_ho);
+  return phi_ho;
+}
+
+// The device solve (cuDSS uniform batch over the perpendicular cells) must give the host solve's
+// values (SuperLU, one problem at a time): a mix-up of matrices or RHS between problems changes
+// them by O(0.1) relative.
+static void
+test_2x_weighted_nonsep_dev_vs_ho(int poly_order, enum gkyl_fem_parproj_bc_type bctype)
+{
+  struct gkyl_range localRange;
+  struct gkyl_array *phi_ho = weighted_nonsep_2x_phi(poly_order, bctype, false, &localRange);
+  struct gkyl_array *phi_dev = weighted_nonsep_2x_phi(poly_order, bctype, true, &localRange);
+  double rel = parproj_max_rel_diff(&localRange, phi_dev, phi_ho);
+  TEST_CHECK(rel <= 1e-10);
+  TEST_MSG("bctype %d: device vs host relative difference %.3e", (int)bctype, rel);
+  gkyl_array_release(phi_ho);
+  gkyl_array_release(phi_dev);
+}
+
+void
+test_fem_parproj_2x_p1_weighted_nonsep_dev_vs_ho()
+{
+  test_2x_weighted_nonsep_dev_vs_ho(1, GKYL_FEM_PARPROJ_NONE);
+}
+
 void
 test_fem_parproj_1x_p1_bcnone_dev()
 {
@@ -2290,6 +2418,19 @@ test_fem_parproj_3x_p2_bcperiodic_dev()
 {
   test_3x(2, GKYL_FEM_PARPROJ_PERIODIC, true);
 }
+void
+test_fem_parproj_3x_p1_stack_dev()
+{
+  size_t stack_before = 0, stack_after = 0;
+  cudaDeviceGetLimit(&stack_before, cudaLimitStackSize);
+  test_3x(1, GKYL_FEM_PARPROJ_NONE, true);
+  test_3x(1, GKYL_FEM_PARPROJ_PERIODIC, true);
+  test_3x_bias(1, GKYL_FEM_PARPROJ_DIRICHLET_GHOST, true);
+  cudaDeviceSynchronize();
+  cudaDeviceGetLimit(&stack_after, cudaLimitStackSize);
+  TEST_CHECK(stack_after == stack_before);
+  TEST_MSG("cudaLimitStackSize: %zu B before solves, %zu B after", stack_before, stack_after);
+}
 #endif
 
 TEST_LIST = {
@@ -2329,6 +2470,8 @@ TEST_LIST = {
   // { "test_fem_parproj_2x_p2_bcdirichlet_dev", test_fem_parproj_2x_p2_bcdirichlet_dev },
   {"test_fem_parproj_2x_p2_bcperiodic_dev", test_fem_parproj_2x_p2_bcperiodic_dev},
   {"test_fem_parproj_2x_p1_weighted_dev", test_fem_parproj_2x_p1_weighted_dev},
+  {"test_fem_parproj_2x_p1_weighted_nonsep_dev_vs_ho",
+   test_fem_parproj_2x_p1_weighted_nonsep_dev_vs_ho},
   {"test_fem_parproj_2x_p1_selfadjoint_dev", test_fem_parproj_2x_p1_selfadjoint_dev},
   {"test_fem_parproj_2x_p1_bcdirichlet_bias_dev", test_fem_parproj_2x_p1_bcdirichlet_bias_dev},
   {"test_fem_parproj_3x_p1_bcnone_dev", test_fem_parproj_3x_p1_bcnone_dev},
@@ -2338,6 +2481,7 @@ TEST_LIST = {
   {"test_fem_parproj_3x_p2_bcnone_dev", test_fem_parproj_3x_p2_bcnone_dev},
   // { "test_fem_parproj_3x_p2_bcdirichlet_dev", test_fem_parproj_3x_p2_bcdirichlet_dev },
   {"test_fem_parproj_3x_p2_bcperiodic_dev", test_fem_parproj_3x_p2_bcperiodic_dev},
+  {"test_fem_parproj_3x_p1_stack_dev", test_fem_parproj_3x_p1_stack_dev},
 #endif
   {NULL, NULL}
 };

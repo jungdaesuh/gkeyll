@@ -3,7 +3,13 @@
 #include <gkyl_array_rio.h>
 #include <gkyl_comm_io.h>
 #include <gkyl_elem_type_priv.h>
+#include <gkyl_alloc.h>
+#include <gkyl_array_ops.h>
 #include <gkyl_null_comm.h>
+#include <gkyl_range.h>
+#include <gkyl_rect_decomp.h>
+
+#include <string.h>
 
 void
 test_null_comm_1d_ho()
@@ -514,6 +520,202 @@ test_null_comm_io_p1_p4_ho(void)
   gkyl_array_release(p_arr);
 }
 
+// The former periodic sync of every direction of an array, in order, each skin copied through a
+// buffer into the opposite ghost; with_corners selects the skin/ghost ranges that include corners.
+static void
+null_comm_per_sync_buffered_ref(
+  struct gkyl_array *arr, const struct gkyl_range *local_ext, const int *nghost, bool with_corners
+)
+{
+  char *buff = gkyl_malloc(local_ext->volume * arr->esznc);
+  for (int d = 0; d < local_ext->ndim; ++d) {
+    struct gkyl_range lower_skin, lower_ghost, upper_skin, upper_ghost;
+    if (with_corners) {
+      gkyl_skin_ghost_with_corners_ranges(
+        &lower_skin, &lower_ghost, d, GKYL_LOWER_EDGE, local_ext, nghost
+      );
+      gkyl_skin_ghost_with_corners_ranges(
+        &upper_skin, &upper_ghost, d, GKYL_UPPER_EDGE, local_ext, nghost
+      );
+    } else {
+      gkyl_skin_ghost_ranges(&lower_skin, &lower_ghost, d, GKYL_LOWER_EDGE, local_ext, nghost);
+      gkyl_skin_ghost_ranges(&upper_skin, &upper_ghost, d, GKYL_UPPER_EDGE, local_ext, nghost);
+    }
+    gkyl_array_copy_to_buffer(buff, arr, &lower_skin);
+    gkyl_array_copy_from_buffer(arr, buff, &upper_ghost);
+    gkyl_array_copy_to_buffer(buff, arr, &upper_skin);
+    gkyl_array_copy_from_buffer(arr, buff, &lower_ghost);
+  }
+  gkyl_free(buff);
+}
+
+// The value of component comp in the cell idx before the sync, distinct for every cell and
+// component of the test grids: 10^6 comp + the digits of idx in base 100 (100 i + j in 2-D,
+// 10^4 i + 100 j + k in 3-D).
+static double
+null_comm_per_sync_value(int ndim, const int *idx, int comp)
+{
+  double val = 0.0;
+  for (int d = 0; d < ndim; ++d) {
+    val = 100.0 * val + idx[d];
+  }
+  return 1.0e6 * comp + val;
+}
+
+// The periodic sync written out cell by cell, for grids with at least as many cells as ghost
+// layers in every direction: a ghost cell outside the local range in one direction holds the value
+// of the cell its index wraps to; a ghost cell outside it in several directions (an edge or corner
+// ghost) does so only with corners, and otherwise keeps its value.
+static void
+null_comm_per_sync_wrapped_ref(
+  struct gkyl_array *arr, const struct gkyl_range *local, const struct gkyl_range *local_ext,
+  bool with_corners
+)
+{
+  int ndim = local_ext->ndim;
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, local_ext);
+  while (gkyl_range_iter_next(&iter)) {
+    int wrapped[GKYL_MAX_DIM];
+    int nout = 0;
+    for (int d = 0; d < ndim; ++d) {
+      int ncells = local->upper[d] - local->lower[d] + 1;
+      wrapped[d] = iter.idx[d];
+      if (iter.idx[d] < local->lower[d]) {
+        wrapped[d] += ncells;
+        nout += 1;
+      } else if (iter.idx[d] > local->upper[d]) {
+        wrapped[d] -= ncells;
+        nout += 1;
+      }
+    }
+    const int *src = (nout == 1 || (nout > 1 && with_corners)) ? wrapped : iter.idx;
+    double *val = gkyl_array_fetch(arr, gkyl_range_idx(local_ext, iter.idx));
+    for (int c = 0; c < arr->ncomp; ++c) {
+      val[c] = null_comm_per_sync_value(ndim, src, c);
+    }
+  }
+}
+
+// Periodic sync in every direction of a grid with the given cells and ghost layers and an array
+// with ncomp components, against the former copies through a buffer, which read each skin as it
+// was before the sync: a direction with fewer cells than ghost layers, where a skin reaches into
+// the opposite ghost, must give the same values; a direction with as many ghost layers as cells is
+// synced by direct copies. With sync_corners the communicator also runs the pass over the ranges
+// with corners, which fills the edge and corner ghosts. Where every direction has at least as many
+// cells as ghost layers, the result is also compared with the cell-by-cell periodic values.
+static void
+null_comm_per_sync_check(
+  int ndim, const int *cells, const int *nghost, int ncomp, bool sync_corners, bool use_gpu
+)
+{
+  int lower[GKYL_MAX_DIM], cuts[GKYL_MAX_DIM], per_dirs[GKYL_MAX_DIM];
+  bool wraps_once = true;
+  for (int d = 0; d < ndim; ++d) {
+    lower[d] = 1;
+    cuts[d] = 1;
+    per_dirs[d] = d;
+    wraps_once = wraps_once && cells[d] >= nghost[d];
+  }
+  struct gkyl_range range;
+  gkyl_range_init(&range, ndim, lower, cells);
+  struct gkyl_rect_decomp *decomp = gkyl_rect_decomp_new_from_cuts(ndim, cuts, &range);
+  struct gkyl_comm *comm = gkyl_null_comm_inew(&(struct gkyl_null_comm_inp){
+    .decomp = decomp,
+    .use_gpu = use_gpu,
+    .sync_corners = sync_corners,
+  });
+  struct gkyl_range local, local_ext;
+  gkyl_create_ranges(&decomp->ranges[0], nghost, &local_ext, &local);
+
+  struct gkyl_array *arr_h = gkyl_array_new(GKYL_DOUBLE, ncomp, local_ext.volume);
+  struct gkyl_range_iter iter;
+  gkyl_range_iter_init(&iter, &local_ext);
+  while (gkyl_range_iter_next(&iter)) {
+    double *val = gkyl_array_fetch(arr_h, gkyl_range_idx(&local_ext, iter.idx));
+    for (int c = 0; c < ncomp; ++c) {
+      val[c] = null_comm_per_sync_value(ndim, iter.idx, c);
+    }
+  }
+  size_t nbytes = local_ext.volume * arr_h->esznc;
+
+  // The former sync: the pass without corners, then (sync_corners) the pass with corners.
+  struct gkyl_array *expected = gkyl_array_new(GKYL_DOUBLE, ncomp, local_ext.volume);
+  gkyl_array_copy(expected, arr_h);
+  null_comm_per_sync_buffered_ref(expected, &local_ext, nghost, false);
+  if (sync_corners) {
+    null_comm_per_sync_buffered_ref(expected, &local_ext, nghost, true);
+  }
+
+  struct gkyl_array *arr = arr_h;
+#ifdef GKYL_HAVE_CUDA
+  if (use_gpu) {
+    arr = gkyl_array_cu_dev_new(GKYL_DOUBLE, ncomp, local_ext.volume);
+    gkyl_array_copy(arr, arr_h);
+  }
+#endif
+  gkyl_comm_array_per_sync(comm, &local, &local_ext, ndim, per_dirs, arr);
+#ifdef GKYL_HAVE_CUDA
+  if (use_gpu) {
+    gkyl_array_copy(arr_h, arr);
+    gkyl_array_release(arr);
+  }
+#endif
+  TEST_CHECK(memcmp(arr_h->data, expected->data, nbytes) == 0);
+  TEST_MSG(
+    "%d-D, cells {%d, %d, %d}, ghosts {%d, %d, %d} (first %d used), %d components, %s, %s", ndim,
+    cells[0], cells[1], ndim > 2 ? cells[2] : 0, nghost[0], nghost[1], ndim > 2 ? nghost[2] : 0,
+    ndim, ncomp, sync_corners ? "with corners" : "without corners", use_gpu ? "device" : "host"
+  );
+
+  if (wraps_once) {
+    struct gkyl_array *wrapped = gkyl_array_new(GKYL_DOUBLE, ncomp, local_ext.volume);
+    null_comm_per_sync_wrapped_ref(wrapped, &local, &local_ext, sync_corners);
+    TEST_CHECK(memcmp(arr_h->data, wrapped->data, nbytes) == 0);
+    TEST_MSG(
+      "cell-by-cell periodic values: %d-D, %d components, %s, %s", ndim, ncomp,
+      sync_corners ? "with corners" : "without corners", use_gpu ? "device" : "host"
+    );
+    gkyl_array_release(wrapped);
+  }
+
+  gkyl_array_release(expected);
+  gkyl_array_release(arr_h);
+  gkyl_rect_decomp_release(decomp);
+  gkyl_comm_release(comm);
+}
+
+// 2-D cases with one component: x buffered and y direct; both direct (as many cells as ghosts in
+// x); x direct and y buffered; both direct with one ghost layer, as in the apps. 3-D cases with
+// three components, all three directions periodic: all direct, with two ghost layers in y and z
+// (as many as cells in z); x and y direct and z buffered. Each without and with corners.
+static void
+null_comm_per_sync_cases(bool use_gpu)
+{
+  for (int corners = 0; corners < 2; ++corners) {
+    null_comm_per_sync_check(2, (int[]){1, 4}, (int[]){2, 2}, 1, corners, use_gpu);
+    null_comm_per_sync_check(2, (int[]){2, 5}, (int[]){2, 2}, 1, corners, use_gpu);
+    null_comm_per_sync_check(2, (int[]){3, 1}, (int[]){1, 3}, 1, corners, use_gpu);
+    null_comm_per_sync_check(2, (int[]){4, 3}, (int[]){1, 1}, 1, corners, use_gpu);
+    null_comm_per_sync_check(3, (int[]){3, 4, 2}, (int[]){1, 2, 2}, 3, corners, use_gpu);
+    null_comm_per_sync_check(3, (int[]){3, 2, 1}, (int[]){1, 1, 2}, 3, corners, use_gpu);
+  }
+}
+
+void
+test_null_comm_per_sync_thin_ho()
+{
+  null_comm_per_sync_cases(false);
+}
+
+#ifdef GKYL_HAVE_CUDA
+void
+test_null_comm_per_sync_thin_dev()
+{
+  null_comm_per_sync_cases(true);
+}
+#endif
+
 TEST_LIST = {
   {"test_null_comm_1d_ho", test_null_comm_1d_ho},
   {"test_null_comm_allgather_1d_ho", test_null_comm_allgather_1d_ho},
@@ -523,5 +725,9 @@ TEST_LIST = {
   {"test_null_comm_bcast_2d_ho", test_null_comm_bcast_2d_ho},
   {"test_null_comm_io_2d_ho", test_null_comm_io_2d_ho},
   {"test_null_comm_io_p1_p4_ho", test_null_comm_io_p1_p4_ho},
+  {"test_null_comm_per_sync_thin_ho", test_null_comm_per_sync_thin_ho},
+#ifdef GKYL_HAVE_CUDA
+  {"test_null_comm_per_sync_thin_dev", test_null_comm_per_sync_thin_dev},
+#endif
   {NULL, NULL}
 };

@@ -6,7 +6,76 @@
 // are elided per TU. 
 #include <gkyl_util.h> 
 #include <gkyl_vlasov_surf_nod2mod_meta.h> 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0_Cw[16] = { 
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_Cw[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_Vw[4];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_kamap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_kbmap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_boff[3];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_bks[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_out_off[9];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_out_mode[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_out_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_out_cr[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_pm_s[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_pm_a[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_pm_b[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_pm_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_pm_cr[16];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_v0_meta;
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_Cw[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_Vw[4];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_kamap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_kbmap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_boff[3];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_bks[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_out_off[9];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_out_mode[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_out_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_out_cr[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_pm_s[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_pm_a[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_pm_b[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_pm_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_pm_cr[16];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_v1_meta;
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_Cw[4];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_Vw[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_kamap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_kbmap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_boff[5];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_bks[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_out_off[9];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_out_mode[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_out_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_out_cr[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_pm_s[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_pm_a[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_pm_b[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_pm_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_pm_cr[16];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_x0_meta;
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_Cw[4];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_Vw[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_kamap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_kbmap[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_boff[5];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_bks[8];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_out_off[9];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_out_mode[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_out_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_out_cr[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_pm_s[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_pm_a[16];
+extern GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_pm_b[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_pm_cl[16];
+extern GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_pm_cr[16];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_x1_meta;
+// Storage is emitted once, by the matching vlasov_*_tables_*.c translation unit.
+#ifdef GKYL_DEFINE_VLASOV_TABLES
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_Cw[16] = { 
   1.0, 
   -1.4433756729740645, 
   -1.4433756729740645, 
@@ -24,13 +93,13 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0
   1.4433756729740645, 
   2.0833333333333335, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0_Vw[4] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_Vw[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_kamap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_kamap[8] = { 
   0, 
   1, 
   2, 
@@ -40,7 +109,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_ka
   2, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_kbmap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_kbmap[8] = { 
   0, 
   0, 
   0, 
@@ -50,12 +119,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_kb
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_boff[3] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_boff[3] = { 
   0, 
   4, 
   8, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_bks[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_bks[8] = { 
   0, 
   1, 
   2, 
@@ -65,7 +134,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_bk
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_out_off[9] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_out_off[9] = { 
   0, 
   2, 
   4, 
@@ -76,7 +145,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_ou
   14, 
   16, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_out_mode[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_out_mode[16] = { 
   0, 
   3, 
   1, 
@@ -94,7 +163,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_ou
   12, 
   15, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0_out_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_out_cl[16] = { 
   0.25, 
   -0.4330127018922193, 
   0.17320508075688773, 
@@ -112,7 +181,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0
   0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0_out_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_out_cr[16] = { 
   -0.25, 
   -0.4330127018922193, 
   -0.17320508075688773, 
@@ -130,7 +199,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0
   -0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_pm_s[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_pm_s[16] = { 
   0, 
   1, 
   2, 
@@ -148,7 +217,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_pm
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_pm_a[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_pm_a[16] = { 
   0, 
   1, 
   2, 
@@ -166,7 +235,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_pm
   2, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_pm_b[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v0_pm_b[16] = { 
   0, 
   0, 
   0, 
@@ -184,7 +253,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v0_pm
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0_pm_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_pm_cl[16] = { 
   0.25, 
   0.17320508075688773, 
   0.17320508075688773, 
@@ -202,7 +271,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0
   -0.20784609690826525, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0_pm_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v0_pm_cr[16] = { 
   -0.25, 
   -0.17320508075688773, 
   -0.17320508075688773, 
@@ -220,8 +289,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v0
   -0.20784609690826525, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_v0_meta = { .nk = 8, .np = 16, .na = 4, .nmv = 2, .no = 4, .ni = 2, .fhat_off = 0 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1_Cw[16] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_v0_meta = { .nk = 8, .np = 16, .na = 4, .nmv = 2, .no = 4, .ni = 2, .fhat_off = 0 }; 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_Cw[16] = { 
   1.0, 
   -1.4433756729740645, 
   -1.4433756729740645, 
@@ -239,13 +308,13 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1
   1.4433756729740645, 
   2.0833333333333335, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1_Vw[4] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_Vw[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_kamap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_kamap[8] = { 
   0, 
   1, 
   2, 
@@ -255,7 +324,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_ka
   2, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_kbmap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_kbmap[8] = { 
   0, 
   0, 
   0, 
@@ -265,12 +334,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_kb
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_boff[3] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_boff[3] = { 
   0, 
   4, 
   8, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_bks[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_bks[8] = { 
   0, 
   1, 
   2, 
@@ -280,7 +349,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_bk
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_out_off[9] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_out_off[9] = { 
   0, 
   2, 
   4, 
@@ -291,7 +360,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_ou
   14, 
   16, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_out_mode[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_out_mode[16] = { 
   0, 
   4, 
   1, 
@@ -309,7 +378,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_ou
   11, 
   15, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1_out_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_out_cl[16] = { 
   0.25, 
   -0.4330127018922193, 
   0.17320508075688773, 
@@ -327,7 +396,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1
   0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1_out_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_out_cr[16] = { 
   -0.25, 
   -0.4330127018922193, 
   -0.17320508075688773, 
@@ -345,7 +414,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1
   -0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_pm_s[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_pm_s[16] = { 
   0, 
   1, 
   2, 
@@ -363,7 +432,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_pm
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_pm_a[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_pm_a[16] = { 
   0, 
   1, 
   2, 
@@ -381,7 +450,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_pm
   2, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_pm_b[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_v1_pm_b[16] = { 
   0, 
   0, 
   0, 
@@ -399,7 +468,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_v1_pm
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1_pm_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_pm_cl[16] = { 
   0.25, 
   0.17320508075688773, 
   0.17320508075688773, 
@@ -417,7 +486,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1
   -0.20784609690826525, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1_pm_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_v1_pm_cr[16] = { 
   -0.25, 
   -0.17320508075688773, 
   -0.17320508075688773, 
@@ -435,14 +504,14 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_v1
   -0.20784609690826525, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_v1_meta = { .nk = 8, .np = 16, .na = 4, .nmv = 2, .no = 4, .ni = 2, .fhat_off = 8 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0_Cw[4] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_v1_meta = { .nk = 8, .np = 16, .na = 4, .nmv = 2, .no = 4, .ni = 2, .fhat_off = 8 }; 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_Cw[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0_Vw[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_Vw[16] = { 
   1.0, 
   -1.4433756729740645, 
   -1.4433756729740645, 
@@ -460,7 +529,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0
   1.4433756729740645, 
   2.0833333333333335, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_kamap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_kamap[8] = { 
   0, 
   1, 
   0, 
@@ -470,7 +539,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_ka
   0, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_kbmap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_kbmap[8] = { 
   0, 
   0, 
   1, 
@@ -480,14 +549,14 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_kb
   3, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_boff[5] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_boff[5] = { 
   0, 
   2, 
   4, 
   6, 
   8, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_bks[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_bks[8] = { 
   0, 
   1, 
   2, 
@@ -497,7 +566,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_bk
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_out_off[9] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_out_off[9] = { 
   0, 
   2, 
   4, 
@@ -508,7 +577,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_ou
   14, 
   16, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_out_mode[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_out_mode[16] = { 
   0, 
   1, 
   2, 
@@ -526,7 +595,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_ou
   14, 
   15, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0_out_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_out_cl[16] = { 
   0.25, 
   -0.4330127018922193, 
   0.17320508075688773, 
@@ -544,7 +613,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0
   0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0_out_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_out_cr[16] = { 
   -0.25, 
   -0.4330127018922193, 
   -0.17320508075688773, 
@@ -562,7 +631,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0
   -0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_pm_s[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_pm_s[16] = { 
   0, 
   0, 
   1, 
@@ -580,7 +649,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_pm
   7, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_pm_a[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_pm_a[16] = { 
   0, 
   0, 
   1, 
@@ -598,7 +667,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_pm
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_pm_b[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x0_pm_b[16] = { 
   0, 
   0, 
   0, 
@@ -616,7 +685,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x0_pm
   3, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0_pm_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_pm_cl[16] = { 
   0.25, 
   -0.4330127018922193, 
   0.17320508075688773, 
@@ -634,7 +703,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0
   0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0_pm_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x0_pm_cr[16] = { 
   -0.25, 
   -0.4330127018922193, 
   -0.17320508075688773, 
@@ -652,14 +721,14 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x0
   -0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_x0_meta = { .nk = 8, .np = 16, .na = 2, .nmv = 4, .no = 2, .ni = 4, .fhat_off = 0 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1_Cw[4] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_x0_meta = { .nk = 8, .np = 16, .na = 2, .nmv = 4, .no = 2, .ni = 4, .fhat_off = 0 }; 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_Cw[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1_Vw[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_Vw[16] = { 
   1.0, 
   -1.4433756729740645, 
   -1.4433756729740645, 
@@ -677,7 +746,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1
   1.4433756729740645, 
   2.0833333333333335, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_kamap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_kamap[8] = { 
   0, 
   1, 
   0, 
@@ -687,7 +756,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_ka
   0, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_kbmap[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_kbmap[8] = { 
   0, 
   0, 
   1, 
@@ -697,14 +766,14 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_kb
   3, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_boff[5] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_boff[5] = { 
   0, 
   2, 
   4, 
   6, 
   8, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_bks[8] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_bks[8] = { 
   0, 
   1, 
   2, 
@@ -714,7 +783,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_bk
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_out_off[9] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_out_off[9] = { 
   0, 
   2, 
   4, 
@@ -725,7 +794,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_ou
   14, 
   16, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_out_mode[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_out_mode[16] = { 
   0, 
   2, 
   1, 
@@ -743,7 +812,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_ou
   13, 
   15, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1_out_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_out_cl[16] = { 
   0.25, 
   -0.4330127018922193, 
   0.17320508075688773, 
@@ -761,7 +830,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1
   0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1_out_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_out_cr[16] = { 
   -0.25, 
   -0.4330127018922193, 
   -0.17320508075688773, 
@@ -779,7 +848,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1
   -0.0831384387633061, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_pm_s[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_pm_s[16] = { 
   0, 
   1, 
   0, 
@@ -797,7 +866,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_pm
   6, 
   7, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_pm_a[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_pm_a[16] = { 
   0, 
   1, 
   0, 
@@ -815,7 +884,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_pm
   0, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_pm_b[16] = { 
+GKYL_CU_TABLE const int vst_2x2v_ser_p1_prj_x1_pm_b[16] = { 
   0, 
   0, 
   0, 
@@ -833,7 +902,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x2v_ser_p1_prj_x1_pm
   3, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1_pm_cl[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_pm_cl[16] = { 
   0.25, 
   0.17320508075688773, 
   -0.4330127018922193, 
@@ -851,7 +920,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1
   -0.20784609690826525, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1_pm_cr[16] = { 
+GKYL_CU_TABLE const double vst_2x2v_ser_p1_prj_x1_pm_cr[16] = { 
   -0.25, 
   -0.17320508075688773, 
   -0.4330127018922193, 
@@ -869,4 +938,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x2v_ser_p1_prj_x1
   -0.20784609690826525, 
   -0.144, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_x1_meta = { .nk = 8, .np = 16, .na = 2, .nmv = 4, .no = 2, .ni = 4, .fhat_off = 8 }; 
+GKYL_CU_TABLE const struct gkyl_vlasov_prj_meta vst_2x2v_ser_p1_prj_x1_meta = { .nk = 8, .np = 16, .na = 2, .nmv = 4, .no = 2, .ni = 4, .fhat_off = 8 }; 
+#endif
+#ifdef __cplusplus
+}
+#endif

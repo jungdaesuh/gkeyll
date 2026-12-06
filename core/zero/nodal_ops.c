@@ -10,6 +10,7 @@ gkyl_nodal_ops_new(const struct gkyl_basis *cbasis, const struct gkyl_rect_grid 
   struct gkyl_nodal_ops *up = gkyl_malloc(sizeof(*up));
 
   up->poly_order = cbasis->poly_order;
+  up->basis_type = cbasis->b_type;
 
   struct gkyl_array *nodes = gkyl_array_new(GKYL_DOUBLE, grid->ndim, cbasis->num_basis);
   cbasis->node_list(gkyl_array_fetch(nodes, 0));

@@ -387,6 +387,22 @@ test_nodal_ops_p2_tensor_ho()
   return test_p2_btype(GKYL_BASIS_MODAL_TENSOR);
 }
 
+#ifdef GKYL_HAVE_CUDA
+void
+test_nodal_ops_p1_stack_dev()
+{
+  // Direct p1 GPU nodal_ops (m2n, n2m) must not escalate cudaLimitStackSize.
+  size_t stack_before = 0, stack_after = 0;
+  cudaDeviceGetLimit(&stack_before, cudaLimitStackSize);
+  test_nodal_ops_p1_2x_ho();
+  test_nodal_ops_p1_3x_ho();
+  cudaDeviceSynchronize();
+  cudaDeviceGetLimit(&stack_after, cudaLimitStackSize);
+  TEST_CHECK(stack_after == stack_before);
+  TEST_MSG("cudaLimitStackSize: %zu B before nodal_ops p1, %zu B after", stack_before, stack_after);
+}
+#endif
+
 TEST_LIST = {
   {"test_nodal_ops_p1_interior_2x_ho", test_nodal_ops_p1_interior_2x_ho},
   {"test_nodal_ops_p1_interior_3x_ho", test_nodal_ops_p1_interior_3x_ho},
@@ -394,5 +410,8 @@ TEST_LIST = {
   {"test_nodal_ops_p1_3x_ho", test_nodal_ops_p1_3x_ho},
   {"test_nodal_ops_p2_ser_ho", test_nodal_ops_p2_ser_ho},
   {"test_nodal_ops_p2_tensor_ho", test_nodal_ops_p2_tensor_ho},
+#ifdef GKYL_HAVE_CUDA
+  {"test_nodal_ops_p1_stack_dev", test_nodal_ops_p1_stack_dev},
+#endif
   {NULL, NULL}
 };

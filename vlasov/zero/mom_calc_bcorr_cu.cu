@@ -51,6 +51,20 @@ gkyl_mom_calc_bcorr_advance_cu_ker(
   }
 }
 
+// The generic edge launch: one thread per face cell, each adding its corrections to its
+// configuration cell with atomicAdd.
+static void
+mom_calc_bcorr_edge_advance_generic_cu(
+  const struct gkyl_mom_calc_bcorr *bcorr, enum gkyl_vel_edge edge,
+  const struct gkyl_range *conf_rng, const struct gkyl_range *vel_rng, const struct gkyl_array *fin,
+  struct gkyl_array *out
+)
+{
+  gkyl_mom_calc_bcorr_advance_cu_ker<<<vel_rng->nblocks, vel_rng->nthreads>>>(
+    bcorr->on_dev, *conf_rng, *vel_rng, edge, fin->on_dev, out->on_dev
+  );
+}
+
 void
 gkyl_mom_calc_bcorr_advance_cu(
   const struct gkyl_mom_calc_bcorr *bcorr, const struct gkyl_range *phase_rng,
@@ -59,7 +73,6 @@ gkyl_mom_calc_bcorr_advance_cu(
 )
 {
   struct gkyl_range vel_rng;
-  int nblocks, nthreads;
   int vlower_idx[GKYL_MAX_DIM], vupper_idx[GKYL_MAX_DIM] = {0};
   for (int dim = 0; dim < phase_rng->ndim; ++dim) {
     vlower_idx[dim] = phase_rng->lower[dim];
@@ -74,23 +87,13 @@ gkyl_mom_calc_bcorr_advance_cu(
     vlower_idx[conf_rng->ndim + d] = phase_rng->upper[conf_rng->ndim + d];
     vupper_idx[conf_rng->ndim + d] = phase_rng->upper[conf_rng->ndim + d];
     gkyl_sub_range_init(&vel_rng, phase_rng, vlower_idx, vupper_idx);
-    nblocks = vel_rng.nblocks;
-    nthreads = vel_rng.nthreads;
-
-    gkyl_mom_calc_bcorr_advance_cu_ker<<<nblocks, nthreads>>>(
-      bcorr->on_dev, *conf_rng, vel_rng, edge, fin->on_dev, out->on_dev
-    );
+    bcorr->edge_advance_cu(bcorr, edge, conf_rng, &vel_rng, fin, out);
 
     edge = gkyl_vel_edge(d);
     vlower_idx[conf_rng->ndim + d] = phase_rng->lower[conf_rng->ndim + d];
     vupper_idx[conf_rng->ndim + d] = phase_rng->lower[conf_rng->ndim + d];
     gkyl_sub_range_init(&vel_rng, phase_rng, vlower_idx, vupper_idx);
-    nblocks = vel_rng.nblocks;
-    nthreads = vel_rng.nthreads;
-
-    gkyl_mom_calc_bcorr_advance_cu_ker<<<nblocks, nthreads>>>(
-      bcorr->on_dev, *conf_rng, vel_rng, edge, fin->on_dev, out->on_dev
-    );
+    bcorr->edge_advance_cu(bcorr, edge, conf_rng, &vel_rng, fin, out);
 
     // Reset indices for loop over each velocity dimension
     vlower_idx[conf_rng->ndim + d] = phase_rng->lower[conf_rng->ndim + d];
@@ -110,11 +113,14 @@ gkyl_mom_calc_bcorr_cu_dev_new(const struct gkyl_rect_grid *grid, const struct g
   up->flags = 0;
   GKYL_SET_CU_ALLOC(up->flags);
 
+  up->edge_advance_cu = 0; // host callbacks must not be copied to the device
+
   gkyl_mom_calc_bcorr *up_cu = (gkyl_mom_calc_bcorr *)gkyl_cu_malloc(sizeof(gkyl_mom_calc_bcorr));
   gkyl_cu_memcpy(up_cu, up, sizeof(gkyl_mom_calc_bcorr), GKYL_CU_MEMCPY_H2D);
 
   up->momt = mt;
   up->on_dev = up_cu;
+  up->edge_advance_cu = mom_calc_bcorr_edge_advance_generic_cu;
 
   return up;
 }

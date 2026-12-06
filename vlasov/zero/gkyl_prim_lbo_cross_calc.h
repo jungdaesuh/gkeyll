@@ -73,3 +73,20 @@ struct gkyl_prim_lbo_cross_calc *gkyl_prim_lbo_gyrokinetic_cross_calc_new(
   const struct gkyl_rect_grid *grid, const struct gkyl_basis *cbasis,
   const struct gkyl_basis *pbasis, const struct gkyl_range *conf_rng, bool use_gpu
 );
+
+/**
+ * Create a gyrokinetic cross-primitive-moment updater from the configuration-space basis and the
+ * velocity dimension, without a phase-space basis (gkyl_prim_lbo_gyrokinetic_new_with_vdim), so
+ * that a fluid species can have one.
+ *
+ * @param grid Grid object
+ * @param cbasis Configuration-space basis functions
+ * @param vdim Number of gyrokinetic velocity coordinates
+ * @param num_phase Number of phase-space basis functions; 0 for a fluid species
+ * @param use_gpu Whether to compute on the GPU
+ * @return New updater; release with gkyl_prim_lbo_cross_calc_release
+ */
+struct gkyl_prim_lbo_cross_calc *gkyl_prim_lbo_gyrokinetic_cross_calc_new_with_vdim(
+  const struct gkyl_rect_grid *grid, const struct gkyl_basis *cbasis, int vdim, int num_phase,
+  bool use_gpu
+);

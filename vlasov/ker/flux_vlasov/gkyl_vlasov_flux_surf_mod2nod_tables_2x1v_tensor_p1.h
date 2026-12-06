@@ -6,7 +6,138 @@
 // are elided per TU. 
 #include <gkyl_util.h> 
 #include <gkyl_vlasov_flux_surf_mod2nod_meta.h> 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_conf_ev[16] = { 
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_conf_ev[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_conf_dx0[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_vel_ev_v0[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_vel_sparse_idx[3];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Cm[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_CmD[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_CmDx0[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_CmDx1[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_V[3];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Wl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Wr[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_coefl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_coefr[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_cmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_aoff[5];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_aks[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vlmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vrmap[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Vd0[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vld0map[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vrd0map[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_dcoefl0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_dcoefr0[12];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_v0_meta;
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_vel_vol_dv0[9];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x0_ev_l[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x0_ev_r[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Cm[4];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_V[18];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Wl[36];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Wr[36];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_coefl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_coefr[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_cmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_aoff[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_aks[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vlmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vrmap[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Vd0[15];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vld0map[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vrd0map[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_dcoefl0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_dcoefr0[12];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_x0_meta;
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x1_ev_l[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x1_ev_r[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Cm[4];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_V[18];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Wl[36];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Wr[36];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_coefl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_coefr[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_cmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_aoff[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_aks[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vlmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vrmap[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Vd0[15];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vld0map[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vrd0map[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_dcoefl0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_dcoefr0[12];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_x1_meta;
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_conf_ev[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_conf_dx0[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_vel_ev_v0[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_vel_sparse_idx[3];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Cm[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_CmD[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_CmDx0[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_CmDx1[16];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_V[3];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Wl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Wr[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_coefl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_coefr[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_cmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_aoff[5];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_aks[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vlmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vrmap[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Vd0[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vld0map[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vrd0map[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_dcoefl0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_dcoefr0[12];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_v0_meta;
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_vel_vol_dv0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x0_ev_l[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x0_ev_r[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Cm[4];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_V[24];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Wl[48];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Wr[48];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_coefl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_coefr[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_cmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_aoff[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_aks[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vlmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vrmap[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Vd0[20];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vld0map[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vrd0map[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_dcoefl0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_dcoefr0[12];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_x0_meta;
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x1_ev_l[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x1_ev_r[8];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Cm[4];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_V[24];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Wl[48];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Wr[48];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_coefl[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_coefr[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_cmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_aoff[3];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_aks[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vlmap[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vrmap[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Vd0[20];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vld0map[12];
+extern GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vrd0map[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_dcoefl0[12];
+extern GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_dcoefr0[12];
+extern GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_x1_meta;
+// Storage is emitted once, by the matching vlasov_*_tables_*.c translation unit.
+#ifdef GKYL_DEFINE_VLASOV_TABLES
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_conf_ev[16] = { 
   0.5, 
   -0.5, 
   -0.5, 
@@ -24,7 +155,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_con
   0.5, 
   0.5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_conf_dx0[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_conf_dx0[16] = { 
   0.0, 
   0.8660254037844386, 
   0.0, 
@@ -42,17 +173,17 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_con
   0.0, 
   0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_vel_ev_v0[3] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_vel_ev_v0[3] = { 
   0.7071067811865475, 
   -1.224744871391589, 
   1.5811388300841895, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_vel_sparse_idx[3] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_vel_sparse_idx[3] = { 
   0, 
   1, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_Cm[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Cm[16] = { 
   1.0, 
   -1.4433756729740645, 
   -1.4433756729740645, 
@@ -70,7 +201,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   1.4433756729740645, 
   2.0833333333333335, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_CmD[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_CmD[16] = { 
   0.0, 
   2.5, 
   0.0, 
@@ -88,7 +219,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.0, 
   3.6084391824351614, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_CmDx0[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_CmDx0[16] = { 
   0.0, 
   2.5, 
   0.0, 
@@ -106,7 +237,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.0, 
   3.6084391824351614, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_CmDx1[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_CmDx1[16] = { 
   0.0, 
   0.0, 
   2.5, 
@@ -124,12 +255,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   2.5, 
   3.6084391824351614, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_V[3] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_V[3] = { 
   1.0, 
   2.5, 
   -3.8461538461538463, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_Wl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Wl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -143,7 +274,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.547722557505166, 
   0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_Wr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Wr[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -157,7 +288,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.547722557505166, 
   0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_coefl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_coefl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -171,7 +302,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_coefr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_coefr[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -185,7 +316,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_cmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_cmap[12] = { 
   0, 
   1, 
   2, 
@@ -199,14 +330,14 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_
   2, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_aoff[5] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_aoff[5] = { 
   0, 
   3, 
   6, 
   9, 
   12, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_aks[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_aks[12] = { 
   0, 
   3, 
   7, 
@@ -220,7 +351,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_
   8, 
   11, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_vlmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vlmap[12] = { 
   0, 
   0, 
   0, 
@@ -234,7 +365,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_vrmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vrmap[12] = { 
   0, 
   0, 
   0, 
@@ -248,12 +379,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_Vd0[3] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_Vd0[3] = { 
   0.0, 
   2.5, 
   -11.538461538461538, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_vld0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vld0map[12] = { 
   0, 
   0, 
   0, 
@@ -267,7 +398,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_vrd0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_v0_vrd0map[12] = { 
   0, 
   0, 
   0, 
@@ -281,7 +412,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_v0_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_dcoefl0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_dcoefl0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -295,7 +426,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_v0_dcoefr0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_v0_dcoefr0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -309,8 +440,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.14240786495134317, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_v0_meta = { .nb = 12, .na = 4, .nmv = 3, .no = 4, .ni = 1, .ns = 3, .fhat_off = 0 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_vel_vol_dv0[9] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_v0_meta = { .nb = 12, .na = 4, .nmv = 3, .no = 4, .ni = 1, .ns = 3, .fhat_off = 0 }; 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_vel_vol_dv0[9] = { 
   0.0, 
   1.224744871391589, 
   -3.6742346141747664, 
@@ -321,7 +452,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_vel
   1.224744871391589, 
   3.6742346141747664, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_confsurf_x0_ev_l[8] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x0_ev_l[8] = { 
   0.5, 
   0.8660254037844386, 
   -0.5, 
@@ -331,7 +462,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_con
   0.5, 
   0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_confsurf_x0_ev_r[8] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x0_ev_r[8] = { 
   0.5, 
   -0.8660254037844386, 
   -0.5, 
@@ -341,13 +472,13 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_con
   0.5, 
   -0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_Cm[4] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Cm[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_V[18] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_V[18] = { 
   1.0, 
   2.5, 
   -1.9364916731037085, 
@@ -367,7 +498,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -1.5384615384615385, 
   -3.8461538461538463, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_Wl[36] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Wl[36] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -405,7 +536,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.4743416490252568, 
   0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_Wr[36] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Wr[36] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -443,7 +574,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.4743416490252568, 
   -0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_coefl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_coefl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -457,7 +588,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_coefr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_coefr[12] = { 
   0.3535533905932737, 
   -0.2449489742783178, 
   0.2449489742783178, 
@@ -471,7 +602,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_cmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_cmap[12] = { 
   0, 
   0, 
   1, 
@@ -485,12 +616,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_aoff[3] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_aoff[3] = { 
   0, 
   6, 
   12, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_aks[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_aks[12] = { 
   0, 
   1, 
   3, 
@@ -504,7 +635,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_
   10, 
   11, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_vlmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vlmap[12] = { 
   0, 
   1, 
   0, 
@@ -518,7 +649,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_
   4, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_vrmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vrmap[12] = { 
   0, 
   1, 
   0, 
@@ -532,7 +663,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_
   4, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_Vd0[15] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_Vd0[15] = { 
   0.0, 
   2.5, 
   6.25, 
@@ -549,7 +680,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -8.93765387586327, 
   -22.344134689658176, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_vld0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vld0map[12] = { 
   0, 
   0, 
   0, 
@@ -563,7 +694,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_
   3, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_vrd0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x0_vrd0map[12] = { 
   0, 
   0, 
   0, 
@@ -577,7 +708,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x0_
   3, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_dcoefl0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_dcoefl0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -591,7 +722,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x0_dcoefr0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x0_dcoefr0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -605,8 +736,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134317, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_x0_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 3, .ns = 3, .fhat_off = 0 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_confsurf_x1_ev_l[8] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_x0_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 3, .ns = 3, .fhat_off = 0 }; 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x1_ev_l[8] = { 
   0.5, 
   -0.5, 
   0.8660254037844386, 
@@ -616,7 +747,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_con
   0.8660254037844386, 
   0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_confsurf_x1_ev_r[8] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_confsurf_x1_ev_r[8] = { 
   0.5, 
   -0.5, 
   -0.8660254037844386, 
@@ -626,13 +757,13 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_con
   -0.8660254037844386, 
   -0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_Cm[4] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Cm[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_V[18] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_V[18] = { 
   1.0, 
   2.5, 
   -1.9364916731037085, 
@@ -652,7 +783,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -1.5384615384615385, 
   -3.8461538461538463, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_Wl[36] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Wl[36] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -690,7 +821,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.4743416490252568, 
   0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_Wr[36] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Wr[36] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -728,7 +859,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.4743416490252568, 
   -0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_coefl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_coefl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -742,7 +873,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134314, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_coefr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_coefr[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   -0.2449489742783178, 
@@ -756,7 +887,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.14240786495134314, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_cmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_cmap[12] = { 
   0, 
   1, 
   0, 
@@ -770,12 +901,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_
   0, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_aoff[3] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_aoff[3] = { 
   0, 
   6, 
   12, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_aks[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_aks[12] = { 
   0, 
   2, 
   3, 
@@ -789,7 +920,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_
   9, 
   11, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_vlmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vlmap[12] = { 
   0, 
   0, 
   1, 
@@ -803,7 +934,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_
   5, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_vrmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vrmap[12] = { 
   0, 
   0, 
   1, 
@@ -817,7 +948,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_
   5, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_Vd0[15] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_Vd0[15] = { 
   0.0, 
   2.5, 
   6.25, 
@@ -834,7 +965,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -8.93765387586327, 
   -22.344134689658176, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_vld0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vld0map[12] = { 
   0, 
   0, 
   0, 
@@ -848,7 +979,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_
   4, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_vrd0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ph_x1_vrd0map[12] = { 
   0, 
   0, 
   0, 
@@ -862,7 +993,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ph_x1_
   4, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_dcoefl0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_dcoefl0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -876,7 +1007,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   -0.14240786495134314, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_x1_dcoefr0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ph_x1_dcoefr0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -890,8 +1021,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ph_
   0.14240786495134314, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_x1_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 3, .ns = 3, .fhat_off = 6 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_conf_ev[16] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ph_x1_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 3, .ns = 3, .fhat_off = 6 }; 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_conf_ev[16] = { 
   0.5, 
   -0.5, 
   -0.5, 
@@ -909,7 +1040,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.5, 
   0.5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_conf_dx0[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_conf_dx0[16] = { 
   0.0, 
   0.8660254037844386, 
   0.0, 
@@ -927,17 +1058,17 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.0, 
   0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_vel_ev_v0[3] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_vel_ev_v0[3] = { 
   0.7071067811865475, 
   -1.224744871391589, 
   1.5811388300841895, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_vel_sparse_idx[3] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_vel_sparse_idx[3] = { 
   0, 
   1, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_Cm[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Cm[16] = { 
   1.0, 
   -1.4433756729740645, 
   -1.4433756729740645, 
@@ -955,7 +1086,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   1.4433756729740645, 
   2.0833333333333335, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_CmD[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_CmD[16] = { 
   0.0, 
   2.5, 
   0.0, 
@@ -973,7 +1104,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.0, 
   3.6084391824351614, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_CmDx0[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_CmDx0[16] = { 
   0.0, 
   2.5, 
   0.0, 
@@ -991,7 +1122,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.0, 
   3.6084391824351614, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_CmDx1[16] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_CmDx1[16] = { 
   0.0, 
   0.0, 
   2.5, 
@@ -1009,12 +1140,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   2.5, 
   3.6084391824351614, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_V[3] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_V[3] = { 
   1.0, 
   2.5, 
   -3.8461538461538463, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_Wl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Wl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1028,7 +1159,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.547722557505166, 
   0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_Wr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Wr[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1042,7 +1173,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.547722557505166, 
   0.3794733192202055, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_coefl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_coefl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1056,7 +1187,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_coefr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_coefr[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1070,7 +1201,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_cmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_cmap[12] = { 
   0, 
   1, 
   2, 
@@ -1084,14 +1215,14 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   2, 
   3, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_aoff[5] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_aoff[5] = { 
   0, 
   3, 
   6, 
   9, 
   12, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_aks[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_aks[12] = { 
   0, 
   3, 
   7, 
@@ -1105,7 +1236,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   8, 
   11, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_vlmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vlmap[12] = { 
   0, 
   0, 
   0, 
@@ -1119,7 +1250,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_vrmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vrmap[12] = { 
   0, 
   0, 
   0, 
@@ -1133,12 +1264,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_Vd0[3] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_Vd0[3] = { 
   0.0, 
   2.5, 
   -11.538461538461538, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_vld0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vld0map[12] = { 
   0, 
   0, 
   0, 
@@ -1152,7 +1283,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_v0_vrd0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_v0_vrd0map[12] = { 
   0, 
   0, 
   0, 
@@ -1166,7 +1297,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   2, 
   2, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_dcoefl0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_dcoefl0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1180,7 +1311,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_v0_dcoefr0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_v0_dcoefr0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1194,8 +1325,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.14240786495134317, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_v0_meta = { .nb = 12, .na = 4, .nmv = 3, .no = 4, .ni = 1, .ns = 3, .fhat_off = 0 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_vel_vol_dv0[12] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_v0_meta = { .nb = 12, .na = 4, .nmv = 3, .no = 4, .ni = 1, .ns = 3, .fhat_off = 0 }; 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_vel_vol_dv0[12] = { 
   0.0, 
   1.224744871391589, 
   -4.084728180770504, 
@@ -1209,7 +1340,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   1.224744871391589, 
   4.084728180770504, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_confsurf_x0_ev_l[8] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x0_ev_l[8] = { 
   0.5, 
   0.8660254037844386, 
   -0.5, 
@@ -1219,7 +1350,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.5, 
   0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_confsurf_x0_ev_r[8] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x0_ev_r[8] = { 
   0.5, 
   -0.8660254037844386, 
   -0.5, 
@@ -1229,13 +1360,13 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.5, 
   -0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_Cm[4] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Cm[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_V[24] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_V[24] = { 
   1.0, 
   2.5, 
   -2.1528407789851314, 
@@ -1261,7 +1392,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -2.355129310456592, 
   -5.887823276141479, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_Wl[48] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Wl[48] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -1311,7 +1442,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.3098583079390664, 
   0.5809106788106415, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_Wr[48] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Wr[48] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -1361,7 +1492,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.3098583079390664, 
   -0.5809106788106415, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_coefl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_coefl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1375,7 +1506,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_coefr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_coefr[12] = { 
   0.3535533905932737, 
   -0.2449489742783178, 
   0.2449489742783178, 
@@ -1389,7 +1520,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_cmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_cmap[12] = { 
   0, 
   0, 
   1, 
@@ -1403,12 +1534,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   1, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_aoff[3] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_aoff[3] = { 
   0, 
   6, 
   12, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_aks[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_aks[12] = { 
   0, 
   1, 
   3, 
@@ -1422,7 +1553,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   10, 
   11, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_vlmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vlmap[12] = { 
   0, 
   1, 
   0, 
@@ -1436,7 +1567,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   4, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_vrmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vrmap[12] = { 
   0, 
   1, 
   0, 
@@ -1450,7 +1581,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   4, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_Vd0[20] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_Vd0[20] = { 
   0.0, 
   2.5, 
   6.25, 
@@ -1472,7 +1603,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -9.936188210700607, 
   -24.840470526751517, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_vld0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vld0map[12] = { 
   0, 
   0, 
   0, 
@@ -1486,7 +1617,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   3, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x0_vrd0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x0_vrd0map[12] = { 
   0, 
   0, 
   0, 
@@ -1500,7 +1631,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   3, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_dcoefl0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_dcoefl0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1514,7 +1645,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x0_dcoefr0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x0_dcoefr0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1528,8 +1659,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134317, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_x0_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 4, .ns = 3, .fhat_off = 0 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_confsurf_x1_ev_l[8] = { 
+GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_x0_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 4, .ns = 3, .fhat_off = 0 }; 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x1_ev_l[8] = { 
   0.5, 
   -0.5, 
   0.8660254037844386, 
@@ -1539,7 +1670,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.8660254037844386, 
   0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_confsurf_x1_ev_r[8] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_confsurf_x1_ev_r[8] = { 
   0.5, 
   -0.5, 
   -0.8660254037844386, 
@@ -1549,13 +1680,13 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.8660254037844386, 
   -0.8660254037844386, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_Cm[4] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Cm[4] = { 
   1.0, 
   -1.4433756729740645, 
   1.0, 
   1.4433756729740645, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_V[24] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_V[24] = { 
   1.0, 
   2.5, 
   -2.1528407789851314, 
@@ -1581,7 +1712,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -2.355129310456592, 
   -5.887823276141479, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_Wl[48] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Wl[48] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -1631,7 +1762,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.3098583079390664, 
   0.5809106788106415, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_Wr[48] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Wr[48] = { 
   0.3535533905932737, 
   0.3535533905932737, 
   0.3535533905932737, 
@@ -1681,7 +1812,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.3098583079390664, 
   -0.5809106788106415, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_coefl[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_coefl[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1695,7 +1826,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134314, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_coefr[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_coefr[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   -0.2449489742783178, 
@@ -1709,7 +1840,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.14240786495134314, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_cmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_cmap[12] = { 
   0, 
   1, 
   0, 
@@ -1723,12 +1854,12 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   0, 
   1, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_aoff[3] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_aoff[3] = { 
   0, 
   6, 
   12, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_aks[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_aks[12] = { 
   0, 
   2, 
   3, 
@@ -1742,7 +1873,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   9, 
   11, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_vlmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vlmap[12] = { 
   0, 
   0, 
   1, 
@@ -1756,7 +1887,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   5, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_vrmap[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vrmap[12] = { 
   0, 
   0, 
   1, 
@@ -1770,7 +1901,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   5, 
   5, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_Vd0[20] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_Vd0[20] = { 
   0.0, 
   2.5, 
   6.25, 
@@ -1792,7 +1923,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -9.936188210700607, 
   -24.840470526751517, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_vld0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vld0map[12] = { 
   0, 
   0, 
   0, 
@@ -1806,7 +1937,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   4, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_x1_vrd0map[12] = { 
+GKYL_CU_TABLE const int vst_2x1v_tensor_p1_ho_ph_x1_vrd0map[12] = { 
   0, 
   0, 
   0, 
@@ -1820,7 +1951,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const int vst_2x1v_tensor_p1_ho_ph_
   4, 
   4, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_dcoefl0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_dcoefl0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1834,7 +1965,7 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   -0.14240786495134314, 
   -0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_ph_x1_dcoefr0[12] = { 
+GKYL_CU_TABLE const double vst_2x1v_tensor_p1_ho_ph_x1_dcoefr0[12] = { 
   0.3535533905932737, 
   0.2449489742783178, 
   0.2449489742783178, 
@@ -1848,4 +1979,8 @@ GKYL_CU_TABLE __attribute__((unused)) static const double vst_2x1v_tensor_p1_ho_
   0.14240786495134314, 
   0.0986630629972534, 
 }; 
-GKYL_CU_TABLE __attribute__((unused)) static const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_x1_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 4, .ns = 3, .fhat_off = 8 }; 
+GKYL_CU_TABLE const struct gkyl_vlasov_surf_meta vst_2x1v_tensor_p1_ho_ph_x1_meta = { .nb = 12, .na = 2, .nmv = 6, .no = 2, .ni = 4, .ns = 3, .fhat_off = 8 }; 
+#endif
+#ifdef __cplusplus
+}
+#endif

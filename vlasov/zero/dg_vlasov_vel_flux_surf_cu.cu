@@ -28,7 +28,7 @@ flux_surf_kernel_launch_dims(
   dimBlock->x = GKYL_DEFAULT_NUM_THREADS / num_nodes;
   dimBlock->y = num_nodes_conf;
   dimBlock->z = num_nodes_vel;
-  dimGrid->x = gkyl_int_div_up(range.volume, dimBlock->x);
+  dimGrid->x = gkyl_cu_nblocks_capped(range.volume, (int)dimBlock->x, 65535);
   dimGrid->y = 1;
   dimGrid->z = 1;
 }
@@ -100,19 +100,23 @@ gkyl_dg_vlasov_vel_flux_surf_advance_cu_kernel(
   double *O = &alpha_factors_smem[threadIdx.x * up->alpha_nterms_max * (NO + NI)];
   double *I = O + up->alpha_nterms_max * NO;
 
-  // No grid-stride loop: the launch covers phase_range.volume exactly so the
-  // __syncthreads() barriers below are reached uniformly by every thread in
-  // the block (threads past the end of the range only skip the guarded work).
-  unsigned long linc1 = threadIdx.x + blockIdx.x * blockDim.x;
-  bool valid = linc1 < phase_range.volume;
+  // CTA-uniform 64-bit block-stride loop so every thread in the block reaches
+  // every __syncthreads() barrier uniformly while covering arbitrary 64-bit
+  // phase_range.volume.
+  const unsigned long total_blks =
+    ((unsigned long)phase_range.volume - 1UL) / (unsigned long)blockDim.x + 1UL;
+  for (unsigned long blk = (unsigned long)blockIdx.x; blk < total_blks;
+       blk += (unsigned long)gridDim.x) {
+    unsigned long linc1 = (unsigned long)threadIdx.x + blk * (unsigned long)blockDim.x;
+    bool valid = linc1 < (unsigned long)phase_range.volume;
 
-  int idx[GKYL_MAX_DIM], idx_l[GKYL_MAX_DIM], idx_vel[GKYL_MAX_DIM], idx_hamil[GKYL_MAX_DIM];
-  double xcC[GKYL_MAX_DIM];
-  long vidx = 0;
-  const double *poisson_tensor_conf_d = 0, *hamil_d = 0, *qmem_d = 0, *pot_tot_d = 0, *rad_d = 0;
-  const double *jacob_pos_d = 0, *vmap_d = 0, *f_c = 0;
-  double *cflrate_d = 0, *flux = 0;
-  if (valid) {
+    int idx[GKYL_MAX_DIM], idx_l[GKYL_MAX_DIM], idx_vel[GKYL_MAX_DIM], idx_hamil[GKYL_MAX_DIM];
+    double xcC[GKYL_MAX_DIM];
+    long vidx = 0;
+    const double *poisson_tensor_conf_d = 0, *hamil_d = 0, *qmem_d = 0, *pot_tot_d = 0, *rad_d = 0;
+    const double *jacob_pos_d = 0, *vmap_d = 0, *f_c = 0;
+    double *cflrate_d = 0, *flux = 0;
+    if (valid) {
     // inverse index from linc1 to idx
     // must use gkyl_sub_range_inv_idx so that linc1=0 maps to idx={1,1,...}
     // since update_range is a subrange
@@ -240,6 +244,9 @@ gkyl_dg_vlasov_vel_flux_surf_advance_cu_kernel(
       cflrate_d[0] += cfl;
     }
   }
+  // Ensure all threads finish reading shared memory before the next block-stride iteration.
+  __syncthreads();
+  }
 }
 
 void
@@ -251,6 +258,15 @@ gkyl_dg_vlasov_vel_flux_surf_advance_cu(
   struct gkyl_array *vel_flux_surf
 )
 {
+  if (phase_range->volume <= 0) {
+    return;
+  }
+  if (gkyl_dg_vlasov_vel_flux_surf_try_fast_cu(
+        up, conf_range, phase_range, poisson_tensor_conf, hamil, qmem, pot_tot, rad, fin, cflrate,
+        vel_flux_surf
+      )) {
+    return;
+  }
   // One thread per surface node of each cell.
   int num_nodes = up->num_nodes_conf * up->num_nodes_vel;
   assert(num_nodes <= GKYL_DEFAULT_NUM_THREADS);
@@ -765,6 +781,15 @@ gkyl_dg_vlasov_vel_flux_surf_cu_dev_inew(const struct gkyl_dg_vlasov_vel_flux_su
     gkyl_basis_phase_kernel_type(inp->conf_basis, inp->phase_basis), cdim, vdim, poly_order
   );
 
+  up->b_type = gkyl_basis_phase_kernel_type(inp->conf_basis, inp->phase_basis);
+  up->poly_order = inp->conf_basis->poly_order;
+  up->model_id = inp->model_id;
+  up->hamil_id = inp->hamil_id;
+  up->has_E = inp->has_E;
+  up->has_phi = inp->has_phi;
+  up->has_B = inp->has_B;
+  up->has_rad = inp->has_rad;
+  up->use_lo = inp->use_lo;
   up->flags = 0;
   GKYL_SET_CU_ALLOC(up->flags);
 

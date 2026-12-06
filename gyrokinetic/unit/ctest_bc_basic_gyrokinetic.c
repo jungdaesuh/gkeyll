@@ -143,10 +143,186 @@ test_bc_basic_ctor_upper_reflect()
   gkyl_bc_basic_gyrokinetic_release(bc);
 }
 
+#ifdef GKYL_HAVE_CUDA
+// Verify exact CPU vs GPU parity across COPY, ABSORB, REFLECT, BOUNDARY_VALUE,
+// FIXED_FUNC (3x2v gkhyb p1) and FIELD_BOUNDARY_VALUE (3x ser p1), plus
+// cudaLimitStackSize invariance.
+static void
+test_bc_basic_gk_3x2v_stack_dev(void)
+{
+  size_t stack_before = 0, stack_after = 0;
+  cudaDeviceGetLimit(&stack_before, cudaLimitStackSize);
+
+  // --- Phase-space 3x2v gkhyb p1 tests ---
+  int pcells[] = {2, 2, 2, 4, 2};
+  int pghost[] = {1, 1, 1, 0, 0};
+  double plo[] = {0.0, 0.0, -1.0, -2.0, 0.0};
+  double pup[] = {1.0, 1.0, 1.0, 2.0, 1.0};
+  struct gkyl_rect_grid pgrid;
+  gkyl_rect_grid_init(&pgrid, 5, plo, pup, pcells);
+  struct gkyl_range plocal, plocal_ext;
+  gkyl_create_grid_ranges(&pgrid, pghost, &plocal_ext, &plocal);
+
+  struct gkyl_basis pbasis_ho;
+  gkyl_cart_modal_gkhybrid(&pbasis_ho, 3, 2);
+  struct gkyl_basis *pbasis_dev = gkyl_cart_modal_gkhybrid_cu_dev_new(3, 2);
+  int pnc = pbasis_ho.num_basis;
+
+  struct gkyl_array *f_init = gkyl_array_new(GKYL_DOUBLE, pnc, plocal_ext.volume);
+  for (long i = 0; i < plocal_ext.volume; i++) {
+    double *v = gkyl_array_fetch(f_init, i);
+    for (int c = 0; c < pnc; c++) {
+      v[c] = sin(0.13 * (double)(i + 1) + 0.37 * (double)(c + 1));
+    }
+  }
+
+  enum gkyl_gyrokinetic_bc_type phase_bcs[] = {
+    GKYL_BC_GK_SPECIES_COPY, GKYL_BC_GK_SPECIES_ABSORB, GKYL_BC_GK_SPECIES_REFLECT,
+    GKYL_BC_GK_SPECIES_BOUNDARY_VALUE, GKYL_BC_GK_SPECIES_FIXED_FUNC
+  };
+  enum gkyl_edge_loc edges[] = {GKYL_LOWER_EDGE, GKYL_UPPER_EDGE};
+
+  for (int b = 0; b < 5; b++) {
+    int dir = (phase_bcs[b] == GKYL_BC_GK_SPECIES_REFLECT) ? 2 : (b % 3);
+    for (int e = 0; e < 2; e++) {
+      struct gkyl_range skin_r, ghost_r;
+      gkyl_skin_ghost_ranges(&skin_r, &ghost_r, dir, edges[e], &plocal_ext, pghost);
+
+      struct gkyl_array *f_ho = gkyl_array_new(GKYL_DOUBLE, pnc, plocal_ext.volume);
+      struct gkyl_array *f_dev = gkyl_array_cu_dev_new(GKYL_DOUBLE, pnc, plocal_ext.volume);
+      struct gkyl_array *f_dev_ho = gkyl_array_new(GKYL_DOUBLE, pnc, plocal_ext.volume);
+      struct gkyl_array *buf_ho = gkyl_array_new(GKYL_DOUBLE, pnc, skin_r.volume);
+      struct gkyl_array *buf_dev = gkyl_array_cu_dev_new(GKYL_DOUBLE, pnc, skin_r.volume);
+      gkyl_array_copy(f_ho, f_init);
+      gkyl_array_copy(f_dev, f_init);
+      gkyl_array_clear(buf_ho, 0.0);
+      gkyl_array_clear(buf_dev, 0.0);
+
+      struct gkyl_bc_basic_gyrokinetic *bc_ho = gkyl_bc_basic_gyrokinetic_new(
+        dir, edges[e], phase_bcs[b], &pbasis_ho, &skin_r, &ghost_r, pnc, 3, false
+      );
+      struct gkyl_bc_basic_gyrokinetic *bc_dev = gkyl_bc_basic_gyrokinetic_new(
+        dir, edges[e], phase_bcs[b], pbasis_dev, &skin_r, &ghost_r, pnc, 3, true
+      );
+
+      if (phase_bcs[b] == GKYL_BC_GK_SPECIES_FIXED_FUNC) {
+        gkyl_bc_basic_gyrokinetic_buffer_fixed_func(bc_ho, buf_ho, f_ho);
+        gkyl_bc_basic_gyrokinetic_buffer_fixed_func(bc_dev, buf_dev, f_dev);
+        // Zero ghost cells before advance so advance proves copy_from_buffer works.
+        gkyl_array_clear_range(f_ho, 0.0, &ghost_r);
+        gkyl_array_clear_range(f_dev, 0.0, &ghost_r);
+      }
+
+      gkyl_bc_basic_gyrokinetic_advance(bc_ho, buf_ho, f_ho);
+      gkyl_bc_basic_gyrokinetic_advance(bc_dev, buf_dev, f_dev);
+      gkyl_array_copy(f_dev_ho, f_dev);
+
+      struct gkyl_range_iter iter;
+      gkyl_range_iter_init(&iter, &ghost_r);
+      while (gkyl_range_iter_next(&iter)) {
+        long gidx = gkyl_range_idx(&ghost_r, iter.idx);
+        const double *vh = gkyl_array_cfetch(f_ho, gidx);
+        const double *vd = gkyl_array_cfetch(f_dev_ho, gidx);
+        for (int c = 0; c < pnc; c++) {
+          TEST_CHECK(gkyl_compare(vh[c], vd[c], 1e-13));
+          TEST_MSG("bctype=%d edge=%d c=%d: ho=%.15e dev=%.15e", phase_bcs[b], e, c, vh[c], vd[c]);
+        }
+      }
+
+      gkyl_bc_basic_gyrokinetic_release(bc_ho);
+      gkyl_bc_basic_gyrokinetic_release(bc_dev);
+      gkyl_array_release(f_ho);
+      gkyl_array_release(f_dev);
+      gkyl_array_release(f_dev_ho);
+      gkyl_array_release(buf_ho);
+      gkyl_array_release(buf_dev);
+    }
+  }
+
+  // --- Conf-space 3x ser p1 FIELD_BOUNDARY_VALUE test ---
+  int ccells[] = {3, 3, 3};
+  int cghost[] = {1, 1, 1};
+  double clo[] = {0.0, 0.0, 0.0}, cup[] = {1.0, 1.0, 1.0};
+  struct gkyl_rect_grid cgrid;
+  gkyl_rect_grid_init(&cgrid, 3, clo, cup, ccells);
+  struct gkyl_range clocal, clocal_ext;
+  gkyl_create_grid_ranges(&cgrid, cghost, &clocal_ext, &clocal);
+
+  struct gkyl_basis cbasis_ho;
+  gkyl_cart_modal_serendip(&cbasis_ho, 3, 1);
+  struct gkyl_basis *cbasis_dev = gkyl_cart_modal_serendip_cu_dev_new(3, 1);
+  int cnc = cbasis_ho.num_basis;
+
+  for (int dir = 0; dir < 3; dir++) {
+    for (int e = 0; e < 2; e++) {
+      struct gkyl_range skin_r, ghost_r;
+      gkyl_skin_ghost_ranges(&skin_r, &ghost_r, dir, edges[e], &clocal_ext, cghost);
+
+      struct gkyl_array *c_ho = gkyl_array_new(GKYL_DOUBLE, cnc, clocal_ext.volume);
+      for (long i = 0; i < clocal_ext.volume; i++) {
+        double *v = gkyl_array_fetch(c_ho, i);
+        for (int c = 0; c < cnc; c++) {
+          v[c] = cos(0.21 * (double)(i + 1) + 0.53 * (double)(c + 1));
+        }
+      }
+      struct gkyl_array *c_dev = gkyl_array_cu_dev_new(GKYL_DOUBLE, cnc, clocal_ext.volume);
+      struct gkyl_array *c_dev_ho = gkyl_array_new(GKYL_DOUBLE, cnc, clocal_ext.volume);
+      struct gkyl_array *buf_ho = gkyl_array_new(GKYL_DOUBLE, cnc, skin_r.volume);
+      struct gkyl_array *buf_dev = gkyl_array_cu_dev_new(GKYL_DOUBLE, cnc, skin_r.volume);
+      gkyl_array_copy(c_dev, c_ho);
+
+      struct gkyl_bc_basic_gyrokinetic *bc_ho = gkyl_bc_basic_gyrokinetic_new(
+        dir, edges[e], GKYL_BC_GK_FIELD_BOUNDARY_VALUE, &cbasis_ho, &skin_r, &ghost_r, cnc, 3, false
+      );
+      struct gkyl_bc_basic_gyrokinetic *bc_dev = gkyl_bc_basic_gyrokinetic_new(
+        dir, edges[e], GKYL_BC_GK_FIELD_BOUNDARY_VALUE, cbasis_dev, &skin_r, &ghost_r, cnc, 3, true
+      );
+
+      gkyl_bc_basic_gyrokinetic_advance(bc_ho, buf_ho, c_ho);
+      gkyl_bc_basic_gyrokinetic_advance(bc_dev, buf_dev, c_dev);
+      gkyl_array_copy(c_dev_ho, c_dev);
+
+      struct gkyl_range_iter iter;
+      gkyl_range_iter_init(&iter, &ghost_r);
+      while (gkyl_range_iter_next(&iter)) {
+        long gidx = gkyl_range_idx(&ghost_r, iter.idx);
+        const double *vh = gkyl_array_cfetch(c_ho, gidx);
+        const double *vd = gkyl_array_cfetch(c_dev_ho, gidx);
+        for (int c = 0; c < cnc; c++) {
+          TEST_CHECK(gkyl_compare(vh[c], vd[c], 1e-13));
+        }
+      }
+
+      gkyl_bc_basic_gyrokinetic_release(bc_ho);
+      gkyl_bc_basic_gyrokinetic_release(bc_dev);
+      gkyl_array_release(c_ho);
+      gkyl_array_release(c_dev);
+      gkyl_array_release(c_dev_ho);
+      gkyl_array_release(buf_ho);
+      gkyl_array_release(buf_dev);
+    }
+  }
+
+  gkyl_array_release(f_init);
+  gkyl_cart_modal_basis_release_cu(pbasis_dev);
+  gkyl_cart_modal_basis_release_cu(cbasis_dev);
+
+  cudaDeviceSynchronize();
+  cudaDeviceGetLimit(&stack_after, cudaLimitStackSize);
+  TEST_CHECK(stack_after == stack_before);
+  TEST_MSG(
+    "cudaLimitStackSize: %zu B before bc_basic_gk 3x2v, %zu B after", stack_before, stack_after
+  );
+}
+#endif
+
 TEST_LIST = {
   {"bc_basic_ctor", test_bc_basic_ctor},
   {"bc_basic_copy_lower", test_bc_basic_copy_lower},
   {"bc_basic_copy_upper", test_bc_basic_copy_upper},
   {"bc_basic_ctor_upper_reflect", test_bc_basic_ctor_upper_reflect},
+#ifdef GKYL_HAVE_CUDA
+  {"bc_basic_gk_3x2v_stack_dev", test_bc_basic_gk_3x2v_stack_dev},
+#endif
   {NULL, NULL}
 };

@@ -93,9 +93,12 @@ __global__ void static dg_maxwell_set_cu_dev_ptrs(
 struct gkyl_dg_eqn *
 gkyl_dg_maxwell_cu_dev_inew(const struct gkyl_dg_maxwell_inp *inp)
 {
-  struct dg_maxwell *maxwell = (struct dg_maxwell *)gkyl_malloc(sizeof(struct dg_maxwell));
+  struct dg_maxwell *maxwell = (struct dg_maxwell *)gkyl_calloc(1, sizeof(struct dg_maxwell));
 
   // set basic parameters
+  maxwell->cbasis_type = inp->cbasis->b_type;
+  maxwell->cdim = inp->cbasis->ndim;
+  maxwell->poly_order = inp->cbasis->poly_order;
   maxwell->eqn.num_equations = 8;
   if (inp->field_id == GKYL_FIELD_GR_D_B) {
     assert(fabs(inp->lightSpeed - 1.0) < 1e-12);

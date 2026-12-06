@@ -11,8 +11,12 @@ gkyl_ambi_bolt_potential_new(
   struct gkyl_ambi_bolt_potential *up = gkyl_malloc(sizeof(struct gkyl_ambi_bolt_potential));
 
   up->cdim = basis->ndim;
+  up->basis_type = basis->b_type;
+  up->poly_order = basis->poly_order;
   up->num_basis = basis->num_basis;
   up->use_gpu = use_gpu;
+  up->use_direct_cu = use_gpu && basis->b_type == GKYL_BASIS_MODAL_SERENDIPITY &&
+    basis->ndim >= 1 && basis->ndim <= 3 && (basis->poly_order == 1 || basis->poly_order == 2);
 
   up->dz = grid->dx[up->cdim - 1];
   up->mass_e = mass_e;

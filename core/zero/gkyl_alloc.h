@@ -135,6 +135,16 @@ void gkyl_cu_memcpy(void *dst, const void *src, size_t count, enum gkyl_cu_memcp
 void gkyl_cu_memcpy_async(
   void *dst, const void *src, size_t count, enum gkyl_cu_memcpy_kind kind, cudaStream_t stream
 );
+
+/**
+ * Thread-local active CUDA stream for CUDA Graph capture (default 0 outside capture).
+ */
+cudaStream_t gkyl_cu_active_stream(void);
+void gkyl_cu_set_active_stream(cudaStream_t stream);
+bool gkyl_cu_capture_active(void);
+void gkyl_cu_capture_abort_mark(void);
+bool gkyl_cu_capture_aborted(void);
+void gkyl_cu_capture_abort_clear(void);
 #else
 void gkyl_cu_memcpy_async(
   void *dst, const void *src, size_t count, enum gkyl_cu_memcpy_kind kind, int stream
